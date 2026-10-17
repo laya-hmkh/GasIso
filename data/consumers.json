@@ -1,0 +1,56 @@
+{
+  "unit": "m3/h",
+  "source": "rule.xlsx consumer table",
+  "items": [
+    {
+      "code": "B",
+      "nameFa": "مشعل شوفاژ",
+      "demand": 6.0
+    },
+    {
+      "code": "GC",
+      "nameFa": "اجاق گاز فردار",
+      "demand": 0.7
+    },
+    {
+      "code": "H",
+      "nameFa": "بخاری",
+      "demand": 0.6
+    },
+    {
+      "code": "RC",
+      "nameFa": "کباب پز/پلوپز",
+      "demand": 0.3
+    },
+    {
+      "code": "WWH",
+      "nameFa": "آبگرمکن دیواری",
+      "demand": 2.5
+    },
+    {
+      "code": "GWH",
+      "nameFa": "آبگرمکن زمینی",
+      "demand": 1.5
+    },
+    {
+      "code": "LI",
+      "nameFa": "روشنایی",
+      "demand": 0.1
+    },
+    {
+      "code": "HT/GCT",
+      "nameFa": "بخاری تجاری/اجاق تجاری",
+      "demand": 2.5
+    },
+    {
+      "code": "PK/RCT",
+      "nameFa": "پکیج/پلوپزتجاری",
+      "demand": 3.5
+    },
+    {
+      "code": "B-SH",
+      "nameFa": "مشعل/شومینه",
+      "demand": 5.0
+    }
+  ]
+}

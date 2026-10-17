@@ -1,0 +1,53 @@
+{
+  "source": "نحوه ترسیم ایزومتریک گاز.pdf (صفحه ۳) — فرم اطلاعات مجری",
+  "note": "یک‌بار ثبت می‌شود و در هر نقشه جدید به‌صورت خودکار در فیلدهای ۵،۱۰،۱۲،۱۳،۲۱،۲۷ درج می‌گردد",
+  "fields": [
+    {
+      "key": "companyCode",
+      "faLabel": "کد شرکت",
+      "dataType": "text",
+      "fillsFieldIds": [
+        27
+      ]
+    },
+    {
+      "key": "companyName",
+      "faLabel": "نام شرکت",
+      "dataType": "text",
+      "fillsFieldIds": [
+        10
+      ]
+    },
+    {
+      "key": "ceoName",
+      "faLabel": "مدیرعامل شرکت",
+      "dataType": "text",
+      "fillsFieldIds": [
+        5,
+        21
+      ]
+    },
+    {
+      "key": "companyAddress",
+      "faLabel": "آدرس شرکت",
+      "dataType": "text",
+      "fillsFieldIds": [
+        12
+      ]
+    },
+    {
+      "key": "companyStamp",
+      "faLabel": "مهر و امضای شرکت",
+      "dataType": "image",
+      "fillsFieldIds": [
+        13
+      ]
+    },
+    {
+      "key": "companyPhoto",
+      "faLabel": "عکس",
+      "dataType": "image",
+      "fillsFieldIds": []
+    }
+  ]
+}

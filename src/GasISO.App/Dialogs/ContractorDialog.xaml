@@ -1,0 +1,68 @@
+<Window x:Class="GasISO.App.Dialogs.ContractorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="مشخصات شرکت مجری"
+        Height="560" Width="560"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        FlowDirection="RightToLeft"
+        FontFamily="{DynamicResource AppFont}"
+        FocusManager.FocusedElement="{Binding ElementName=CodeBox}">
+  <Grid Margin="16">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="110" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />   <!-- انتخاب شرکت ثبت‌شده -->
+      <RowDefinition Height="Auto" />   <!-- جداکننده -->
+      <RowDefinition Height="Auto" />   <!-- کد شرکت -->
+      <RowDefinition Height="Auto" />   <!-- نام شرکت -->
+      <RowDefinition Height="Auto" />   <!-- مدیرعامل -->
+      <RowDefinition Height="Auto" />   <!-- آدرس -->
+      <RowDefinition Height="Auto" />   <!-- تلفن -->
+      <RowDefinition Height="Auto" MinHeight="70" />   <!-- تصاویر -->
+      <RowDefinition Height="Auto" />   <!-- راهنما -->
+      <RowDefinition Height="Auto" />   <!-- دکمه‌ها -->
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Grid.Column="0" Text="شرکت ثبت‌شده"
+               VerticalAlignment="Center" Margin="0,6" />
+    <DockPanel Grid.Row="0" Grid.Column="1" Margin="0,6">
+      <Button DockPanel.Dock="Left" Content="حذف" Width="62" Padding="4" Margin="6,0,0,0"
+              Click="OnRemoveCompany" ToolTip="حذف این شرکت از دفترچه" />
+      <ComboBox x:Name="CompanyPicker" Padding="4" SelectionChanged="OnCompanyPicked" />
+    </DockPanel>
+
+    <Separator Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,10" />
+
+    <TextBlock Grid.Row="2" Grid.Column="0" Text="کد شرکت" VerticalAlignment="Center" Margin="0,6" />
+    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="CodeBox" Margin="0,6" Padding="4" />
+
+    <TextBlock Grid.Row="3" Grid.Column="0" Text="نام شرکت" VerticalAlignment="Center" Margin="0,6" />
+    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="NameBox" Margin="0,6" Padding="4" />
+
+    <TextBlock Grid.Row="4" Grid.Column="0" Text="مدیرعامل" VerticalAlignment="Center" Margin="0,6" />
+    <TextBox   Grid.Row="4" Grid.Column="1" x:Name="CeoBox" Margin="0,6" Padding="4" />
+
+    <TextBlock Grid.Row="5" Grid.Column="0" Text="آدرس" VerticalAlignment="Center" Margin="0,6" />
+    <TextBox   Grid.Row="5" Grid.Column="1" x:Name="AddressBox" Margin="0,6" Padding="4"
+               TextWrapping="Wrap" AcceptsReturn="True" Height="50"
+               VerticalScrollBarVisibility="Auto" />
+
+    <TextBlock Grid.Row="6" Grid.Column="0" Text="تلفن" VerticalAlignment="Center" Margin="0,6" />
+    <TextBox   Grid.Row="6" Grid.Column="1" x:Name="PhoneBox" Margin="0,6" Padding="4" />
+
+    <StackPanel Grid.Row="7" Grid.ColumnSpan="2" x:Name="ImageSlots" Margin="0,10,0,0" />
+
+    <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Foreground="#777"
+               TextWrapping="Wrap" Margin="0,10,0,0"
+               Text="شرکت‌ها با «کد شرکت» ذخیره می‌شوند؛ با انتخاب یک شرکت از فهرست بالا، همه‌ی مشخصاتش یکجا پر می‌شود. تصویرها داخل فایل نقشه ذخیره می‌شوند." />
+
+    <StackPanel Grid.Row="9" Grid.ColumnSpan="2" Orientation="Horizontal"
+                HorizontalAlignment="Left" Margin="0,14,0,0">
+      <Button Content="ذخیره" Width="90" Padding="6" IsDefault="True" Click="OnOk" />
+      <Button Content="انصراف" Width="90" Padding="6" Margin="8,0,0,0" IsCancel="True" />
+    </StackPanel>
+  </Grid>
+</Window>

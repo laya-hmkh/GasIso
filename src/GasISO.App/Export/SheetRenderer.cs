@@ -1,0 +1,451 @@
+using GasISO.App.Rendering;
+using GasISO.Domain.Geometry;
+using GasISO.Domain.Model;
+using GasISO.Domain.Sizing;
+using SkiaSharp;
+
+namespace GasISO.App.Export;
+
+/// <summary>
+/// ترسیم یک برگه‌ی کامل A3: نقشه‌ی ایزومتریک، ناحیه‌ی پلان و کادر عنوان.
+/// </summary>
+/// <remarks>
+/// همان کد روی سه مقصد اجرا می‌شود: بوم صفحه، سند PDF و بیت‌مپ JPG.
+/// چون همه‌چیز برداری کشیده می‌شود، PDF در هر بزرگ‌نمایی تیز می‌ماند.
+/// </remarks>
+public sealed class SheetRenderer(PersianText text)
+{
+    private readonly TitleBlockRenderer _titleBlock = new(text);
+    private readonly ImageBox _imageBox = new(text);
+    private readonly PlanRenderer _planRenderer = new(text);
+    private readonly CapacityTableRenderer _capacityTable = new(text);
+
+    public void Render(SKCanvas canvas, GasNetwork network, DrawingSummary summary,
+                       ProjectMetadata meta, ContractorInfo contractor,
+                       BuildingPlan? plan = null, CapacityTable? capacity = null)
+    {
+        canvas.Clear(SKColors.White);
+
+        using var frame = new SKPaint
+        { Color = SKColors.Black, StrokeWidth = 1.4f, Style = SKPaintStyle.Stroke, IsAntialias = true };
+        canvas.DrawRect(SheetLayout.Frame, frame);
+
+        DrawIsometric(canvas, SheetLayout.IsometricArea, network, meta);
+        DrawPlanAndSketch(canvas, SheetLayout.PlanArea, meta, plan);
+        if (capacity is not null)
+            _capacityTable.Render(canvas, SheetLayout.CapacityBand, capacity);
+        _titleBlock.Render(canvas, SheetLayout.TitleBlock, summary, meta, contractor);
+    }
+
+    /// <summary>نقشه‌ی ایزومتریک، مقیاس‌شده تا در ناحیه‌ی خود جا شود.</summary>
+    /// <remarks>
+    /// هر متنی اینجا — حتی عدد — باید از <see cref="PersianText"/> عبور کند.
+    /// <c>canvas.DrawText</c> خام قلم سیستم را به کار می‌گیرد و خروجی PDF آن را
+    /// جاسازی می‌کند، که برای محصول تجاری مسئله‌ی مجوز درست می‌کند.
+    /// </remarks>
+    /// <summary>نیم‌اندازه‌ی علامت گره روی برگه، بر حسب پوینت.</summary>
+    private const float NodeGlyphPt = 4.6f;
+
+    /// <summary>فاصله‌ی پایه‌ی برچسب از گره روی برگه، بر حسب پوینت.</summary>
+    private const float TagRadiusPt = 4f;
+
+    /// <summary>لوله‌ی کوتاه‌تر از این روی برگه، جای نوشتن ندارد.</summary>
+    private const float PipeLabelMinPt = 18f;
+
+    private void DrawIsometric(SKCanvas canvas, SKRect area, GasNetwork network,
+                               ProjectMetadata meta)
+    {
+        using var boxPaint = new SKPaint
+        { Color = new SKColor(0xCC, 0xCC, 0xCC), StrokeWidth = 0.6f, Style = SKPaintStyle.Stroke };
+        canvas.DrawRect(area, boxPaint);
+
+        // کد شماره‌ی نقشه پیش از خروج زودهنگام کشیده می‌شود: برگه‌ی بدون لوله
+        // هم هویت خودش را دارد و باید قابل شناسایی باشد.
+        //
+        // نوار QR از ناحیه‌ی ترسیم **کم می‌شود**، نه اینکه روی نقشه بنشیند.
+        // مقیاس نقشه طوری حساب می‌شود که کل کادر را پر کند و روی نقشه‌ی شلوغ
+        // لوله‌ها تا لبه می‌آیند؛ کد روی آن‌ها، لوله یا عددی را می‌پوشاند —
+        // روی سندی که مهر و امضا می‌شود، پوشاندن بدتر از نبودن است.
+        var plot = DrawDrawingNumberCode(canvas, area, meta);
+
+        if (network.Pipes.Count == 0) return;
+
+        // محدوده‌ی تصویرشده‌ی نقشه
+        var pts = network.Nodes.Select(n => IsoProjection.Project(n.Position)).ToList();
+        double minX = pts.Min(p => p.X), maxX = pts.Max(p => p.X);
+        double minY = pts.Min(p => p.Y), maxY = pts.Max(p => p.Y);
+
+        // حاشیه فقط برای خود گره‌ها نیست: برچسب گره، عدد طول، سایز و علامت شیر
+        // همه با اندازه‌ی <b>ثابت</b> کشیده می‌شوند و با مقیاس کوچک نمی‌شوند.
+        // اگر حاشیه به اندازه‌ی بلندترین برچسب نباشد، نقشه‌ای که تا لبه می‌رسد
+        // متنش بیرون کادر می‌افتد — همان چیزی که کاربران گزارش کردند.
+        float pad = 16f + LabelMargin(network);
+
+        double w = Math.Max(maxX - minX, 1), h = Math.Max(maxY - minY, 1);
+        double scale = Math.Min((plot.Width - pad * 2) / w, (plot.Height - pad * 2) / h);
+        scale = Math.Max(scale, 0.0001);
+
+        SKPoint ToSheet(Point3 p)
+        {
+            var (x, y) = IsoProjection.Project(p);
+            return new SKPoint(
+                (float)(plot.MidX + (x - (minX + maxX) / 2) * scale),
+                (float)(plot.MidY + (y - (minY + maxY) / 2) * scale));
+        }
+
+        // ضمانت نهایی: هرچه از اینجا کشیده شود به کادر بریده می‌شود. حاشیه‌ی
+        // بالا حالت‌های عادی را پوشش می‌دهد، ولی این خط تضمین می‌کند حتی در
+        // حالت‌های استثنایی هم چیزی بیرون کادر نیفتد.
+        canvas.Save();
+        canvas.ClipRect(plot);
+
+        using var pipePaint = new SKPaint
+        {
+            StrokeWidth = 1.3f,
+            Style = SKPaintStyle.Stroke,
+            StrokeCap = SKStrokeCap.Round,
+            IsAntialias = true
+        };
+        using var lengthPaint = new SKPaint
+        { Color = SKColors.Black, TextSize = 5.2f, TextAlign = SKTextAlign.Center, IsAntialias = true };
+        using var sizePaint = new SKPaint
+        { Color = SKColors.Black, TextSize = 4.8f, TextAlign = SKTextAlign.Center, IsAntialias = true };
+        using var tagPaint = new SKPaint
+        { Color = SKColors.Black, TextSize = 5.8f, IsAntialias = true };
+
+        // همان قاعده‌ی بوم صفحه: بی‌سایز خط‌چین خاکستری، تا با ½ اینچِ مشکی
+        // اشتباه گرفته نشود.
+        using var unsized = SKPathEffect.CreateDash([3f, 2f], 0);
+
+        // برچسب‌ها از همان جای‌گذارِ بوم صفحه می‌آیند، تا چیدمان چاپی با آنچه
+        // کاربر دیده یکی باشد. ترتیب مهم است: اول برچسب گره‌ها (مانع ثابت)،
+        // بعد عددهای لوله که از کنارشان رد می‌شوند.
+        var labels = Rendering.LabelPlacer.Place(
+            network, ToSheet, t => text.Measure(t, tagPaint), tagPaint.TextSize,
+            TagRadiusPt, NodeGlyphPt);
+
+        var pipeLabels = Rendering.LabelPlacer.PlacePipeLabels(
+            network, ToSheet,
+            p => (Math.Max(
+                      text.Measure($"{p.LengthCm:0}", lengthPaint),
+                      p.EffectiveSize is { } s ? text.Measure(s.Key, sizePaint) : 0f),
+                  // ارتفاع واقعی بلوک: طول در y=-3 با قلم ۵٫۲ (تا ‎-8) و سایز
+                  // در y=+8 با قلم ۴٫۸ (تا ‎+9). فاصله‌ی دو خط پایه کافی نیست.
+                  18f),
+            PipeLabelMinPt, labels);
+
+        foreach (var pipe in network.Pipes)
+        {
+            bool sized = pipe.EffectiveSize is not null;
+            pipePaint.Color = pipe.EffectiveSize is { ColorHex: var hex } && SKColor.TryParse(hex, out var c)
+                ? c : new SKColor(0x9E, 0x9E, 0x9E);
+            pipePaint.PathEffect = sized ? null : unsized;
+
+            var a = ToSheet(pipe.From.Position);
+            var b = ToSheet(pipe.To.Position);
+            canvas.DrawLine(a, b, pipePaint);
+
+            if (!pipeLabels.TryGetValue(pipe.Id, out double t)) continue;
+
+            float angle = (float)(Math.Atan2(b.Y - a.Y, b.X - a.X) * 180.0 / Math.PI);
+            if (angle > 90 || angle < -90) angle += 180;
+
+            canvas.Save();
+            // عدد در امتداد همان لوله لغزیده تا از شلوغی دور شود.
+            canvas.Translate(a.X + (b.X - a.X) * (float)t, a.Y + (b.Y - a.Y) * (float)t);
+            canvas.RotateDegrees(angle);
+            text.DrawPlain(canvas, $"{pipe.LengthCm:0}", 0, -3f, lengthPaint);
+
+            // سایز زیر خط، با رنگ خودِ لوله — فقط وقتی سایزبندی معتبر است.
+            if (pipe.EffectiveSize is { } size)
+            {
+                sizePaint.Color = pipePaint.Color;
+                text.DrawPlain(canvas, size.Key, 0, 8f, sizePaint);
+            }
+            canvas.Restore();
+        }
+
+        // شیر قطع هر مصرف‌کننده — پیش از گره‌ها تا نقطه‌ی گره رویش بماند.
+        Rendering.ValveSymbol.DrawConsumerValves(canvas, network, ToSheet, 9f, 2.6f);
+
+        foreach (var node in network.Nodes)
+        {
+            var p = ToSheet(node.Position);
+
+            // همان منبعی که بوم صفحه از آن تغذیه می‌شود؛ فقط اندازه کوچک‌تر
+            // است چون برگه در ۳۰۰ dpi چاپ می‌شود.
+            float angle = Rendering.NodeSymbol.HasGlyph(node.Kind)
+                ? Rendering.NodeSymbol.PipeAngle(network, node, ToSheet)
+                : 0f;
+
+            Rendering.NodeSymbol.Draw(canvas, node, p, NodeGlyphPt, angle);
+
+            // برچسب مؤثر: نقشه‌های ساخته‌شده پیش از برچسب‌دار شدن شیر، گره‌ی
+            // شیرِ بی‌برچسب دارند و باید همان V را بگیرند.
+            if (NodeTags.Effective(node) is { Length: > 0 } tag &&
+                labels.TryGetValue(node.Id, out var label))
+                text.DrawPlain(canvas, tag, label.Origin.X, label.Origin.Y, tagPaint);
+        }
+
+        canvas.Restore();
+    }
+
+    /// <summary>نیم‌ضلع کد QR شماره‌ی نقشه، بر حسب پوینت.</summary>
+    /// <remarks>
+    /// کوچک‌تر از کد موقعیت است چون بارش هم کمتر است (فقط یک شماره)، و
+    /// ماژول‌هایش با همین اندازه هم درشت می‌مانند — شرط اسکن شدن از روی برگه‌ی
+    /// مهرخورده و فتوکپی‌شده.
+    /// </remarks>
+    private const float DrawingCodeSidePt = 40f;
+
+    /// <summary>
+    /// کد QR شماره‌ی نقشه، گوشه‌ی بالا-چپ ناحیه‌ی ایزومتریک.
+    /// </summary>
+    /// <remarks>
+    /// <b>محتوای کد دقیقاً همان شماره‌ای است که کاربر وارد کرده</b> — نه لینک و
+    /// نه بسته‌ی چندفیلدی. لینک به سامانه‌ی استعلام معنا می‌داد ولی چنین سروری
+    /// هنوز وجود ندارد، و کدی که به هیچ‌جا نمی‌رسد بدتر از نبودنش است. بسته‌ی
+    /// چندفیلدی هم همان اعداد را دو بار روی یک برگه می‌گذاشت، خلاف قاعده‌ی
+    /// «یک منبع حقیقت» که جدول ظرفیت چاپی هم بر پایه‌ی آن ساخته شده.
+    /// <para>
+    /// خودِ شماره <b>زیر کد چاپ می‌شود</b>: برگه باید بدون موبایل هم خوانده شود.
+    /// </para>
+    /// <para>
+    /// <b>یکتایی:</b> شماره‌ی نقشه یک فیلد متنی دستی است؛ این کد آن را حمل
+    /// می‌کند، یکتایی نمی‌سازد. اگر روزی یکتایی واقعی لازم شد، باید شناسه‌ی
+    /// پایدارِ خود فایل در آن برود — تصمیمی که به فرمت فایل دست می‌زند.
+    /// </para>
+    /// </remarks>
+    /// <returns>
+    /// ناحیه‌ی باقی‌مانده برای نقشه. اگر شماره‌ی نقشه خالی باشد، هیچ فضایی
+    /// رزرو نمی‌شود و همان <paramref name="area"/> برمی‌گردد — مثل کد موقعیت
+    /// که بدون مختصات اصلاً کشیده نمی‌شود.
+    /// </returns>
+    private SKRect DrawDrawingNumberCode(SKCanvas canvas, SKRect area, ProjectMetadata meta)
+    {
+        // محتوای کد در لایه‌ی دامنه تصمیم گرفته می‌شود، نه اینجا — تا اگر روزی
+        // به لینک استعلام تبدیل شد، رندرر دست نخورد.
+        if (meta.DrawingCodePayload() is not { } number) return area;
+
+        const float pad = 6f;
+        float side = Math.Min(DrawingCodeSidePt, area.Height * 0.22f);
+        if (side < 20f) return area;   // کادر آن‌قدر کوچک است که کد خوانا نمی‌شود
+
+        var qr = new SKRect(area.Left + pad, area.Top + pad,
+                            area.Left + pad + side, area.Top + pad + side);
+
+        if (QrBox.Draw(canvas, qr, number) is null) return area;
+
+        using var caption = new SKPaint
+        { Color = new SKColor(0x77, 0x77, 0x77), TextSize = 6.2f, IsAntialias = true };
+        using var value = new SKPaint
+        { Color = SKColors.Black, TextSize = 8f, IsAntialias = true, FakeBoldText = true };
+
+        float textLeft = qr.Right + 5f;
+        text.Draw(canvas, "شماره نقشه", textLeft, qr.Top + 9f, caption, TextAnchor.Left);
+        text.Draw(canvas, number, textLeft, qr.Top + 21f, value, TextAnchor.Left);
+
+        return new SKRect(area.Left, qr.Bottom + pad, area.Right, area.Bottom);
+    }
+
+    /// <summary>
+    /// پهن‌ترین برچسبی که ممکن است از لبه‌ی نقشه بیرون بزند.
+    /// </summary>
+    /// <remarks>
+    /// برچسب‌ها با اندازه‌ی ثابت کشیده می‌شوند، پس اندازه‌شان به مقیاس نقشه
+    /// بستگی ندارد و باید به‌صورت حاشیه‌ی ثابت کنار گذاشته شوند.
+    /// </remarks>
+    private float LabelMargin(GasNetwork network)
+    {
+        using var probe = new SKPaint { TextSize = 5.8f, IsAntialias = true };
+
+        float widest = 0f;
+        foreach (var node in network.Nodes)
+            if (NodeTags.Effective(node) is { Length: > 0 } tag)
+                widest = Math.Max(widest, text.Measure(tag, probe) + 3.5f);
+
+        foreach (var pipe in network.Pipes)
+            if (pipe.EffectiveSize is { } size)
+                widest = Math.Max(widest, text.Measure(size.Key, probe) / 2f);
+
+        return widest;
+    }
+
+    /// <summary>
+    /// سمت راست کاغذ: پلان در بالا و کروکی محل در پایین.
+    /// هر دو در صورت نبود تصویر خالی می‌مانند تا دستی تکمیل شوند.
+    /// </summary>
+    private void DrawPlanAndSketch(SKCanvas canvas, SKRect area, ProjectMetadata meta,
+                                   BuildingPlan? plan)
+    {
+        const float gap = 6f;
+        float sketchH = area.Height * 0.28f;
+
+        var planArea = new SKRect(area.Left, area.Top, area.Right, area.Bottom - sketchH - gap);
+        var sketch = new SKRect(area.Left, area.Bottom - sketchH, area.Right, area.Bottom);
+
+        // سه حالت، و هر سه یک کادر پلان دارند:
+        //
+        //   تصویر + خطوط  →  تصویر زیر، خطوط رویش (همان چیزی که در ویرایشگر دیده شد)
+        //   فقط خطوط      →  پلان دست‌کشیده
+        //   فقط تصویر     →  تصویر، جا داده در کادر
+        //
+        // حالت اول تازه است. پیش‌تر «خطوط بر تصویر اولویت دارد» بود، یعنی کاربری
+        // که تصویر پلان می‌گذاشت و مسیر لوله را رویش می‌کشید، در خروجی PDF
+        // **تصویر را از دست می‌داد** — بی‌هیچ پیامی، فقط خطوط تنها می‌ماندند.
+        // کارفرما همین را گزارش کرد. جای‌گذاری تصویر از قبل در فایل نقشه ذخیره
+        // می‌شود (PlanBackdrop)، پس بازتولید همان ترکیب روی برگه دقیق است.
+        bool hasDrawing = plan is not null && !plan.IsEmpty;
+        using var planImage = ImageLoader.Decode(meta.PlanImage);
+
+        if (hasDrawing && planImage is not null && meta.PlanBackdrop.IsUsable)
+            DrawTracedPlan(canvas, planArea, plan!, planImage, meta.PlanBackdrop);
+        else if (hasDrawing)
+            DrawHandDrawnPlan(canvas, planArea, plan!);
+        else
+            _imageBox.Draw(canvas, planArea, meta.PlanImage, "پلان", 8f);
+
+        _imageBox.Draw(canvas, sketch, meta.SiteSketch, "کروکی محل", 8f);
+        DrawLocation(canvas, sketch, meta);
+    }
+
+    /// <summary>
+    /// مختصات ملک و کد QR آن، گوشه‌ی کادر کروکی.
+    /// </summary>
+    /// <remarks>
+    /// ناظر و شرکت گاز برگه‌ی کاغذی در دست دارند؛ کد QR تنها راهی است که از روی
+    /// کاغذ مستقیم به همان نقطه روی نقشه می‌رساند. عدد مختصات هم چاپ می‌شود تا
+    /// اگر کسی موبایل نداشت یا کد خط خورد، دستی قابل خواندن باشد.
+    /// </remarks>
+    private void DrawLocation(SKCanvas canvas, SKRect sketch, ProjectMetadata meta)
+    {
+        var location = meta.Location;
+        if (!location.HasValue) return;
+
+        float qrSide = Math.Min(sketch.Height - 12f, 46f);
+        if (qrSide < 16f) return;
+
+        var qrArea = new SKRect(
+            sketch.Left + 4f, sketch.Bottom - qrSide - 4f,
+            sketch.Left + 4f + qrSide, sketch.Bottom - 4f);
+
+        // نشان پیش‌فرض است چون سرویس بومی و در دسترس است؛ گوگل‌مپ از ایران
+        // قابل اتکا نیست و کد QR باید برای گیرنده‌ی داخلی کار کند.
+        // انتخاب نشانی در SiteLocation.QrPayload است، نه اینجا.
+        QrBox.Draw(canvas, qrArea, location.QrPayload());
+
+        using var coord = new SKPaint
+        { Color = SKColors.Black, TextSize = 5.4f, IsAntialias = true };
+
+        // مختصات لاتین است؛ با DrawPlain تا شکل‌دهی فارسی رویش اثر نگذارد.
+        text.DrawPlain(canvas, location.Format(), qrArea.Right + 4f, sketch.Bottom - 6f, coord);
+    }
+
+    /// <summary>
+    /// تصویر پلان با خطوطی که کاربر رویش کشیده — همان ترکیبی که در ویرایشگر دید.
+    /// </summary>
+    /// <remarks>
+    /// تصویر و خطوط <b>یک دستگاه مختصات مشترک</b> دارند (سانتی‌متر روی پلان)، پس
+    /// هر دو با یک تبدیل روی برگه می‌نشینند و نسبتشان دقیقاً همان می‌ماند که
+    /// کاربر تنظیم کرده. جای تصویر از <see cref="PlanBackdrop"/> می‌آید که در
+    /// فایل نقشه ذخیره شده است.
+    /// <para>
+    /// <b>محدوده‌ی هر دو با هم حساب می‌شود</b>، نه فقط تصویر یا فقط خطوط: اگر
+    /// کاربر خطی بیرون از کادر تصویر کشیده باشد، بریده شدنش روی سند تحویلی
+    /// یعنی از دست رفتن اطلاعات.
+    /// </para>
+    /// <para>
+    /// <b>تصویر با شفافیت کامل چاپ می‌شود، نه کم‌رنگ.</b> کم‌رنگی
+    /// (<c>PlanBackdrop.Opacity</c>) کمکِ روگرفت در ویرایشگر است تا خط تازه روی
+    /// عکس پرجزئیات گم نشود؛ روی برگه‌ی چاپی، خودِ پلان محتوای اصلی است و
+    /// کم‌رنگ چاپ کردنش آن را ناخوانا می‌کند. به همین دلیل <c>Visible</c> هم
+    /// خوانده نمی‌شود: آن هم یک کلید نمای ویرایشگر است، نه تصمیم چاپ.
+    /// </para>
+    /// </remarks>
+    private void DrawTracedPlan(SKCanvas canvas, SKRect area, BuildingPlan plan,
+                                SKImage image, PlanBackdrop backdrop)
+    {
+        using var frame = new SKPaint
+        { Color = new SKColor(0x99, 0x99, 0x99), StrokeWidth = 0.5f, Style = SKPaintStyle.Stroke };
+        canvas.DrawRect(area, frame);
+
+        using var caption = new SKPaint
+        { Color = new SKColor(0x77, 0x77, 0x77), TextSize = 8f, IsAntialias = true };
+        text.Draw(canvas, "پلان", area.MidX, area.Top + 10f, caption, TextAnchor.Center);
+
+        // کادر تصویر روی دستگاه پلان — همان حسابی که ویرایشگر می‌کند.
+        double halfW = image.Width * backdrop.CmPerPixel / 2.0;
+        double halfH = image.Height * backdrop.CmPerPixel / 2.0;
+        double left = backdrop.CenterXCm - halfW, right = backdrop.CenterXCm + halfW;
+        double top = backdrop.CenterYCm - halfH, bottom = backdrop.CenterYCm + halfH;
+
+        double minX = left, maxX = right, minY = top, maxY = bottom;
+        if (plan.TryGetBounds(out var planMin, out var planMax))
+        {
+            minX = Math.Min(minX, planMin.X); maxX = Math.Max(maxX, planMax.X);
+            minY = Math.Min(minY, planMin.Y); maxY = Math.Max(maxY, planMax.Y);
+        }
+
+        const float pad = 14f;
+        var inner = new SKRect(area.Left + pad, area.Top + pad + 8f,
+                               area.Right - pad, area.Bottom - pad);
+
+        double w = Math.Max(maxX - minX, 1), h = Math.Max(maxY - minY, 1);
+        double scale = Math.Min(inner.Width / w, inner.Height / h);
+
+        SKPoint ToSheet(Point2 p) => new(
+            (float)(inner.MidX + (p.X - (minX + maxX) / 2) * scale),
+            (float)(inner.MidY + (p.Y - (minY + maxY) / 2) * scale));
+
+        canvas.Save();
+        canvas.ClipRect(area);
+
+        var topLeft = ToSheet(new Point2(left, top));
+        var bottomRight = ToSheet(new Point2(right, bottom));
+
+        using var picture = new SKPaint
+        { FilterQuality = SKFilterQuality.High, IsAntialias = true };
+        canvas.DrawImage(image,
+            new SKRect(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y), picture);
+
+        // روی برگه خطوط باید نازک‌تر از ویرایشگر باشند تا نقشه شلوغ نشود.
+        _planRenderer.WallWidth = 1.6f;
+        _planRenderer.LabelSize = 6f;
+        _planRenderer.Render(canvas, plan, ToSheet);
+
+        canvas.Restore();
+    }
+
+    /// <summary>پلانی که کاربر در ویرایشگر کشیده، مقیاس‌شده تا در کادر جا شود.</summary>
+    private void DrawHandDrawnPlan(SKCanvas canvas, SKRect area, BuildingPlan plan)
+    {
+        using var frame = new SKPaint
+        { Color = new SKColor(0x99, 0x99, 0x99), StrokeWidth = 0.5f, Style = SKPaintStyle.Stroke };
+        canvas.DrawRect(area, frame);
+
+        using var caption = new SKPaint
+        { Color = new SKColor(0x77, 0x77, 0x77), TextSize = 8f, IsAntialias = true };
+        text.Draw(canvas, "پلان", area.MidX, area.Top + 10f, caption, TextAnchor.Center);
+
+        if (!plan.TryGetBounds(out var min, out var max)) return;
+
+        const float pad = 14f;
+        var inner = new SKRect(area.Left + pad, area.Top + pad + 8f,
+                               area.Right - pad, area.Bottom - pad);
+
+        double w = Math.Max(max.X - min.X, 1), h = Math.Max(max.Y - min.Y, 1);
+        double scale = Math.Min(inner.Width / w, inner.Height / h);
+
+        SKPoint ToSheet(Point2 p) => new(
+            (float)(inner.MidX + (p.X - (min.X + max.X) / 2) * scale),
+            (float)(inner.MidY + (p.Y - (min.Y + max.Y) / 2) * scale));
+
+        canvas.Save();
+        canvas.ClipRect(area);
+        // روی برگه خطوط باید نازک‌تر از ویرایشگر باشند تا نقشه شلوغ نشود.
+        _planRenderer.WallWidth = 1.6f;
+        _planRenderer.LabelSize = 6f;
+        _planRenderer.Render(canvas, plan, ToSheet);
+        canvas.Restore();
+    }
+}

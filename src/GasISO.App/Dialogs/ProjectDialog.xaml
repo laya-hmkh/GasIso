@@ -1,0 +1,241 @@
+<Window x:Class="GasISO.App.Dialogs.ProjectDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="مشخصات پروژه"
+        Height="520" Width="560"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        FlowDirection="RightToLeft"
+        FontFamily="{DynamicResource AppFont}"
+        FocusManager.FocusedElement="{Binding ElementName=OwnerBox}">
+  <Window.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,5" />
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Margin" Value="0,5" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+  </Window.Resources>
+
+  <DockPanel Margin="14">
+
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
+                HorizontalAlignment="Left" Margin="0,14,0,0">
+      <Button Content="تأیید" Width="90" Padding="6" IsDefault="True" Click="OnOk" />
+      <Button Content="انصراف" Width="90" Padding="6" Margin="8,0,0,0" IsCancel="True" />
+    </StackPanel>
+
+    <TabControl>
+
+      <!-- ======== پروژه ======== -->
+      <TabItem Header="پروژه">
+        <Grid Margin="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="130" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Text="نام مالک" />
+          <TextBox   Grid.Row="0" Grid.Column="1" x:Name="OwnerBox" />
+
+          <TextBlock Grid.Row="1" Text="آدرس ملک" />
+          <TextBox   Grid.Row="1" Grid.Column="1" x:Name="AddressBox"
+                     TextWrapping="Wrap" AcceptsReturn="True" Height="46"
+                     VerticalScrollBarVisibility="Auto" />
+
+          <TextBlock Grid.Row="2" Text="شماره تماس مالک" />
+          <TextBox   Grid.Row="2" Grid.Column="1" x:Name="OwnerPhoneBox"
+                     FlowDirection="LeftToRight" TextAlignment="Left" />
+
+          <TextBlock Grid.Row="3" Text="تعداد طبقات" />
+          <TextBox   Grid.Row="3" Grid.Column="1" x:Name="FloorsBox" />
+
+          <TextBlock Grid.Row="4" Text="تعداد واحد" />
+          <TextBox   Grid.Row="4" Grid.Column="1" x:Name="UnitsBox" />
+
+          <TextBlock Grid.Row="5" Text="زیربنای حرارتی (m²)" />
+          <TextBox   Grid.Row="5" Grid.Column="1" x:Name="HeatedBox" />
+
+          <TextBlock Grid.Row="6" Text="زیربنای کل (m²)" />
+          <TextBox   Grid.Row="6" Grid.Column="1" x:Name="TotalBox" />
+
+          <TextBlock Grid.Row="7" Text="نوع پروژه" />
+          <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,5">
+            <RadioButton x:Name="ConcealedRadio" Content="توکار" Margin="0,0,16,0"
+                         VerticalAlignment="Center" />
+            <RadioButton x:Name="ExposedRadio" Content="روکار" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <!-- نوع کنتور: خودکار از جدول، با امکان بازنویسی دستی — همان الگوی
+               «سایز دستی لوله». -->
+          <TextBlock Grid.Row="8" Text="نوع کنتور" />
+          <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" Margin="0,5">
+            <ComboBox x:Name="MeterTypeBox" Width="150"
+                      SelectionChanged="OnMeterTypeChanged" />
+            <TextBlock x:Name="MeterTypeNote" Margin="10,0,0,0" Foreground="#777"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       MaxWidth="260" />
+          </StackPanel>
+
+          <TextBlock Grid.Row="9" Grid.ColumnSpan="2" VerticalAlignment="Bottom"
+                     Foreground="#777" TextWrapping="Wrap"
+                     Text="متراژ لوله، دورترین نقطه مصرف و تعداد مصرف‌کننده‌ها خودکار از نقشه محاسبه می‌شوند." />
+        </Grid>
+      </TabItem>
+
+      <!-- ======== تأیید و بازرسی ======== -->
+      <TabItem Header="تأیید و بازرسی">
+        <Grid Margin="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="130" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Text="شماره نقشه" />
+          <DockPanel Grid.Row="0" Grid.Column="1">
+            <Button DockPanel.Dock="Left" x:Name="UnlockDrawingNo" Content="تغییر شماره…"
+                    Padding="10,3" Margin="8,0,0,0" Visibility="Collapsed"
+                    Click="OnUnlockDrawingNumber" />
+            <TextBox x:Name="DrawingNoBox" />
+          </DockPanel>
+
+          <TextBlock Grid.Row="0" Grid.ColumnSpan="2" x:Name="DrawingNoLockNote"
+                     Visibility="Collapsed" Foreground="#B03A2E" TextWrapping="Wrap"
+                     Margin="0,26,0,0" FontSize="11"
+                     Text="این شماره پس از گرفتن خروجی PDF قفل شده است. نقشه‌ی چاپ‌شده و کد QR روی آن همین شماره را دارند." />
+
+          <TextBlock Grid.Row="1" Text="شماره فیش بانکی" />
+          <TextBox   Grid.Row="1" Grid.Column="1" x:Name="ReceiptBox" />
+
+          <TextBlock Grid.Row="2" Text="تاریخ تأیید نقشه" />
+          <TextBox   Grid.Row="2" Grid.Column="1" x:Name="ApprovalDateBox" />
+
+          <TextBlock Grid.Row="3" Text="نام تأییدکننده" />
+          <TextBox   Grid.Row="3" Grid.Column="1" x:Name="ApproverBox" />
+
+          <TextBlock Grid.Row="4" Text="نام بازرس" />
+          <TextBox   Grid.Row="4" Grid.Column="1" x:Name="InspectorBox" />
+
+          <TextBlock Grid.Row="5" Text="کد بازرس" />
+          <TextBox   Grid.Row="5" Grid.Column="1" x:Name="InspectorCodeBox" />
+
+          <StackPanel Grid.Row="6" Grid.ColumnSpan="2" x:Name="ApprovalImages" Margin="0,10,0,0" />
+
+          <TextBlock Grid.Row="7" Grid.ColumnSpan="2" VerticalAlignment="Bottom"
+                     Foreground="#777" TextWrapping="Wrap"
+                     Text="اگر مهر را بارگذاری نکنید، کادرش روی نقشه خالی چاپ می‌شود تا دستی مهر بخورد." />
+        </Grid>
+      </TabItem>
+
+      <!-- ======== تصاویر ======== -->
+      <!-- ======== موقعیت روی نقشه ======== -->
+      <TabItem Header="موقعیت">
+        <Grid Margin="12">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /><RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" TextWrapping="Wrap" Foreground="#555"
+                     Text="در نشان، بلد یا گوگل‌مپ روی محل ملک پین بگذارید، «اشتراک‌گذاری» را بزنید و لینک را اینجا بچسبانید. مختصات خودکار خوانده می‌شود." />
+
+          <DockPanel Grid.Row="1" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Left" Content="انتخاب روی نقشه…" Padding="12,5"
+                    Margin="8,0,0,0" Click="OnPickOnMap" />
+            <TextBox x:Name="LocationLinkBox" Padding="6"
+                     TextChanged="OnLocationLinkChanged"
+                     FlowDirection="LeftToRight" TextAlignment="Left" />
+          </DockPanel>
+
+          <TextBlock Grid.Row="2" x:Name="LocationStatus" Margin="0,8,0,0"
+                     TextWrapping="Wrap" Foreground="#777" Text="هنوز موقعیتی ثبت نشده است." />
+
+          <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
+            <Button x:Name="OpenNeshan" Content="باز کردن در نشان" Padding="10,4"
+                    Click="OnOpenMap" Tag="Neshan" IsEnabled="False" />
+            <Button x:Name="OpenBalad" Content="باز کردن در بلد" Padding="10,4" Margin="8,0,0,0"
+                    Click="OnOpenMap" Tag="Balad" IsEnabled="False" />
+            <Button x:Name="OpenGoogle" Content="باز کردن در گوگل‌مپ" Padding="10,4" Margin="8,0,0,0"
+                    Click="OnOpenMap" Tag="GoogleMaps" IsEnabled="False" />
+          </StackPanel>
+
+          <Button Grid.Row="4" x:Name="ClearLocation" Content="پاک کردن موقعیت"
+                  HorizontalAlignment="Right" Padding="10,4" Margin="0,10,0,0"
+                  Click="OnClearLocation" />
+
+          <TextBlock Grid.Row="5" VerticalAlignment="Bottom" Foreground="#777"
+                     TextWrapping="Wrap"
+                     Text="مختصات و کد QR کنار کروکی روی برگه چاپ می‌شوند تا ناظر و شرکت گاز با موبایل همان نقطه را باز کنند. لینک‌های کوتاه‌شده مختصات ندارند؛ لینک کامل را بردارید." />
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="تصاویر">
+        <Grid Margin="12">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <StackPanel Grid.Row="0" x:Name="ImageSlots" />
+
+          <TextBlock Grid.Row="1" VerticalAlignment="Bottom" Foreground="#777"
+                     TextWrapping="Wrap"
+                     Text="تصاویر داخل فایل نقشه ذخیره می‌شوند تا هنگام فرستادن نقشه همراهشان بروند. پیش از ذخیره خودکار کوچک می‌شوند." />
+        </Grid>
+      </TabItem>
+
+      <!-- ======== گزینه‌های تیک‌دار کادر عنوان ======== -->
+      <TabItem Header="توضیحات و تعهدات">
+        <Grid Margin="12">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" FontWeight="Bold" Margin="0,0,0,6"
+                     Text="بند ۳ توضیحات — علمک شرکت ملی گاز" />
+
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,14">
+            <RadioButton x:Name="ServiceLineInstalledRadio" GroupName="ServiceLine"
+                         Content="نصب گردیده" Margin="0,0,18,0" VerticalAlignment="Center" />
+            <RadioButton x:Name="ServiceLineNotInstalledRadio" GroupName="ServiceLine"
+                         Content="نگردیده" Margin="0,0,18,0" VerticalAlignment="Center" />
+            <RadioButton x:Name="ServiceLineUnsetRadio" GroupName="ServiceLine"
+                         Content="تعیین‌نشده (روی کاغذ تیک می‌خورد)"
+                         VerticalAlignment="Center" Foreground="#777" />
+          </StackPanel>
+
+          <TextBlock Grid.Row="2" FontWeight="Bold" Margin="0,0,0,6"
+                     Text="بند ۳ تعهدات — در این ملک الزاماتی بایست… (چند گزینه)" />
+
+          <StackPanel Grid.Row="3" x:Name="ApplianceBoxes" />
+
+          <TextBlock Grid.Row="4" VerticalAlignment="Bottom" Foreground="#777"
+                     TextWrapping="Wrap"
+                     Text="گزینه‌های تیک‌خورده روی برگه‌ی A3 با علامت ✔ چاپ می‌شوند. گزینه‌ی تیک‌نخورده مربع خالی می‌ماند تا در صورت نیاز روی کاغذ پر شود." />
+        </Grid>
+      </TabItem>
+
+    </TabControl>
+  </DockPanel>
+</Window>

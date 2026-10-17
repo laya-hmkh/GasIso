@@ -1,0 +1,258 @@
+<Window x:Class="GasISO.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:skia="clr-namespace:SkiaSharp.Views.WPF;assembly=SkiaSharp.Views.WPF"
+        xmlns:loc="clr-namespace:GasISO.App.Localization"
+        Height="800" Width="1240"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="{DynamicResource AppFont}">
+
+  <Window.InputBindings>
+    <KeyBinding Key="Z" Modifiers="Control" Command="Undo" />
+    <KeyBinding Key="Y" Modifiers="Control" Command="Redo" />
+    <KeyBinding Key="N" Modifiers="Control" Command="New" />
+    <KeyBinding Key="O" Modifiers="Control" Command="Open" />
+    <KeyBinding Key="S" Modifiers="Control" Command="Save" />
+    <KeyBinding Key="S" Modifiers="Control+Shift" Command="SaveAs" />
+    <KeyBinding Key="P" Modifiers="Control" Command="Print" />
+  </Window.InputBindings>
+
+  <Window.CommandBindings>
+    <CommandBinding Command="Undo" Executed="OnUndo" CanExecute="OnCanUndo" />
+    <CommandBinding Command="Redo" Executed="OnRedo" CanExecute="OnCanRedo" />
+    <CommandBinding Command="New" Executed="OnNew" />
+    <CommandBinding Command="Open" Executed="OnOpen" />
+    <CommandBinding Command="Save" Executed="OnSave" />
+    <CommandBinding Command="SaveAs" Executed="OnSaveAs" />
+    <CommandBinding Command="Print" Executed="OnExportPdfCommand" />
+  </Window.CommandBindings>
+
+  <Window.Resources>
+    <!-- دکمه‌های جهت‌نمای ترسیم دقیق و جابه‌جایی صفحه -->
+    <Style x:Key="PadButton" TargetType="Button">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+    <Style x:Key="PanButton" TargetType="Button">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Margin" Value="1,0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Focusable" Value="False" />
+    </Style>
+  </Window.Resources>
+
+  <DockPanel>
+
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="{loc:Tr Menu.File}">
+        <MenuItem Header="{loc:Tr Menu.File.New}" Command="New" InputGestureText="Ctrl+N" />
+        <MenuItem Header="{loc:Tr Menu.File.Open}" Command="Open" InputGestureText="Ctrl+O" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.File.Save}" Command="Save" InputGestureText="Ctrl+S" />
+        <MenuItem Header="{loc:Tr Menu.File.SaveAs}" Command="SaveAs" InputGestureText="Ctrl+Shift+S" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.File.ExportPdf}" Click="OnExportPdf" InputGestureText="Ctrl+P" />
+        <MenuItem Header="{loc:Tr Menu.File.ExportImage}" Click="OnExportImage" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.File.Exit}" Click="OnExit" />
+      </MenuItem>
+
+      <MenuItem Header="{loc:Tr Menu.Edit}">
+        <MenuItem Header="{loc:Tr Menu.Edit.Undo}" Command="Undo" InputGestureText="Ctrl+Z" />
+        <MenuItem Header="{loc:Tr Menu.Edit.Redo}" Command="Redo" InputGestureText="Ctrl+Y" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.Edit.Delete}" Click="OnDeleteSelection" InputGestureText="Delete" />
+      </MenuItem>
+
+      <MenuItem Header="{loc:Tr Menu.View}">
+        <MenuItem Header="{loc:Tr Menu.View.Grid}" IsCheckable="True" IsChecked="True" Click="OnToggleGrid" />
+        <MenuItem Header="{loc:Tr Menu.View.Lengths}" IsCheckable="True" IsChecked="True" Click="OnToggleLengths" />
+        <MenuItem Header="{loc:Tr Menu.View.Sizes}" IsCheckable="True" IsChecked="True" Click="OnToggleSizes" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.View.ZoomExtents}" Click="OnZoomExtents" InputGestureText="F" />
+      </MenuItem>
+
+      <MenuItem Header="{loc:Tr Menu.Info}">
+        <MenuItem Header="{loc:Tr Menu.Info.Project}" Click="OnProjectForm" />
+        <MenuItem Header="{loc:Tr Menu.Info.Contractor}" Click="OnContractorForm" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.Info.Fittings}" Click="OnFittingsForm" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.Info.PlanEditor}" Click="OnPlanEditor" />
+      </MenuItem>
+
+      <MenuItem Header="{loc:Tr Menu.Language}">
+        <MenuItem x:Name="LangPersian" Header="{loc:Tr Menu.Language.Persian}"
+                  IsCheckable="True" Click="OnLanguagePersian" />
+        <MenuItem x:Name="LangEnglish" Header="{loc:Tr Menu.Language.English}"
+                  IsCheckable="True" Click="OnLanguageEnglish" />
+      </MenuItem>
+
+      <MenuItem Header="{loc:Tr Menu.Help}">
+        <MenuItem Header="{loc:Tr Menu.Help.Shortcuts}" Click="OnHelp" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.Help.Logs}" Click="OnOpenLogs" />
+        <Separator />
+        <MenuItem Header="{loc:Tr Menu.Help.About}" Click="OnAbout" />
+        <MenuItem x:Name="TestCrashItem" Header="{loc:Tr Menu.Help.TestCrash}"
+                  Click="OnTestCrash" Visibility="Collapsed" />
+      </MenuItem>
+    </Menu>
+
+    <ToolBar DockPanel.Dock="Top">
+      <RadioButton x:Name="ToolSelect" Content="{loc:Tr Tool.Select}" IsChecked="True"
+                   Checked="OnToolChanged" Tag="select" Padding="10,3" />
+      <RadioButton x:Name="ToolPipe" Content="{loc:Tr Tool.Pipe}"
+                   Checked="OnToolChanged" Tag="pipe" Padding="10,3" />
+      <Separator />
+      <TextBlock Text="{loc:Tr Toolbar.NodeKind}" VerticalAlignment="Center" Margin="6,0" />
+      <ComboBox x:Name="NodeKindBox" Width="130" SelectionChanged="OnNodeKindChanged" />
+      <Separator />
+      <TextBlock Text="{loc:Tr Toolbar.Consumer}" VerticalAlignment="Center" Margin="6,0" />
+      <ComboBox x:Name="ConsumerBox" Width="170" SelectionChanged="OnConsumerChanged" />
+    </ToolBar>
+
+    <!-- نوار وضعیت، به‌همراه کنترل جابه‌جایی و زوم برای کار بدون ماوس -->
+    <StatusBar DockPanel.Dock="Bottom">
+      <StatusBarItem Content="{Binding StatusText}" />
+      <Separator />
+      <StatusBarItem Content="{Binding CursorText}" />
+      <Separator />
+      <StatusBarItem Content="{Binding SizingSummary}" />
+
+      <StatusBarItem HorizontalAlignment="Right">
+        <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight">
+          <TextBlock Text="{loc:Tr Pan.Title}" VerticalAlignment="Center"
+                     Margin="0,0,6,0" Foreground="#666" />
+          <Button Style="{StaticResource PanButton}" Content="&#x25C0;" Tag="left"
+                  Click="OnPan" ToolTip="{loc:Tr Pan.Left}" />
+          <Button Style="{StaticResource PanButton}" Content="&#x25B2;" Tag="up"
+                  Click="OnPan" ToolTip="{loc:Tr Pan.Up}" />
+          <Button Style="{StaticResource PanButton}" Content="&#x25BC;" Tag="down"
+                  Click="OnPan" ToolTip="{loc:Tr Pan.Down}" />
+          <Button Style="{StaticResource PanButton}" Content="&#x25B6;" Tag="right"
+                  Click="OnPan" ToolTip="{loc:Tr Pan.Right}" />
+          <Separator Margin="5,0" />
+          <Button Style="{StaticResource PanButton}" Content="&#x2212;" Tag="out"
+                  Click="OnZoomStep" ToolTip="{loc:Tr Pan.ZoomOut}" />
+          <Button Style="{StaticResource PanButton}" Content="+" Tag="in"
+                  Click="OnZoomStep" ToolTip="{loc:Tr Pan.ZoomIn}" />
+          <Button Style="{StaticResource PanButton}" Content="&#x25A2;" Width="26"
+                  Click="OnZoomExtents" ToolTip="{loc:Tr Pan.Fit}" />
+        </StackPanel>
+      </StatusBarItem>
+    </StatusBar>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="300" />
+      </Grid.ColumnDefinitions>
+
+      <!-- بوم همیشه LeftToRight است؛ RTL ارثی، ترسیم و مختصات ماوس را قرینه می‌کند. -->
+      <skia:SKElement x:Name="Canvas" Grid.Column="0"
+                      FlowDirection="LeftToRight"
+                      Focusable="True"
+                      PaintSurface="OnPaintSurface"
+                      MouseDown="OnCanvasMouseDown"
+                      MouseMove="OnCanvasMouseMove"
+                      MouseUp="OnCanvasMouseUp"
+                      MouseWheel="OnCanvasMouseWheel" />
+
+      <Border Grid.Column="1" BorderBrush="#DDD" BorderThickness="1,0,0,0" Padding="12">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+
+            <TextBlock Text="{loc:Tr Panel.Properties}" FontWeight="Bold" FontSize="14"
+                       Margin="0,0,0,10" />
+            <TextBlock Text="{Binding SelectionInfo}" TextWrapping="Wrap" LineHeight="21" />
+
+            <!-- انتخاب دستی سایز لوله؛ فقط وقتی لوله‌ای انتخاب شده باشد. -->
+            <StackPanel x:Name="PipeSizePanel" Visibility="Collapsed" Margin="0,10,0,0">
+              <TextBlock Text="{loc:Tr Panel.ManualSize}" FontWeight="Bold" Margin="0,0,0,5" />
+              <ComboBox x:Name="PipeSizeBox" SelectionChanged="OnPipeSizeChanged" />
+              <TextBlock x:Name="PipeSizeNote" TextWrapping="Wrap" Margin="0,5,0,0"
+                         Foreground="#B25000" FontSize="11" Visibility="Collapsed" />
+            </StackPanel>
+
+            <Separator Margin="0,12" />
+
+            <!-- ترسیم دقیق: کار کامل بدون ماوس -->
+            <TextBlock Text="{loc:Tr Precise.Title}" FontWeight="Bold" FontSize="14"
+                       Margin="0,0,0,8" />
+
+            <TextBlock Text="{Binding AnchorText}" TextWrapping="Wrap"
+                       Foreground="#444" Margin="0,0,0,8" />
+
+            <Button Content="{loc:Tr Precise.Start}" Click="OnStartAtOrigin"
+                    Padding="8,4" Margin="0,0,0,8" />
+
+            <!-- جهت‌نما با چیدمان ایزومتریک: هر دکمه سرِ همان محور را نشان می‌دهد -->
+            <Grid FlowDirection="LeftToRight" HorizontalAlignment="Center" Margin="0,0,0,8">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource PadButton}"
+                      Content="&#x2196;" Tag="YPlus" Click="OnDirection"
+                      ToolTip="{loc:Tr Dir.YPlus}" />
+              <Button Grid.Row="0" Grid.Column="1" Style="{StaticResource PadButton}"
+                      Content="&#x2191;" Tag="ZPlus" Click="OnDirection"
+                      ToolTip="{loc:Tr Dir.ZPlus}" />
+              <Button Grid.Row="0" Grid.Column="2" Style="{StaticResource PadButton}"
+                      Content="&#x2197;" Tag="XPlus" Click="OnDirection"
+                      ToolTip="{loc:Tr Dir.XPlus}" />
+
+              <TextBlock Grid.Row="1" Grid.Column="1" x:Name="DirectionLabel"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                         FontSize="11" Foreground="#00789e" />
+
+              <Button Grid.Row="2" Grid.Column="0" Style="{StaticResource PadButton}"
+                      Content="&#x2199;" Tag="XMinus" Click="OnDirection"
+                      ToolTip="{loc:Tr Dir.XMinus}" />
+              <Button Grid.Row="2" Grid.Column="1" Style="{StaticResource PadButton}"
+                      Content="&#x2193;" Tag="ZMinus" Click="OnDirection"
+                      ToolTip="{loc:Tr Dir.ZMinus}" />
+              <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource PadButton}"
+                      Content="&#x2198;" Tag="YMinus" Click="OnDirection"
+                      ToolTip="{loc:Tr Dir.YMinus}" />
+            </Grid>
+
+            <TextBlock Text="{loc:Tr Precise.Length}" Margin="0,0,0,3" />
+            <TextBox x:Name="LengthBox" Text="100" Padding="4"
+                     KeyDown="OnLengthKeyDown" />
+
+            <Button Content="{loc:Tr Precise.Add}" Click="OnAddPipe"
+                    Padding="8,5" Margin="0,8,0,0" />
+
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+              <Button Content="{loc:Tr Precise.PrevNode}" Click="OnPreviousNode"
+                      Padding="6,3" Margin="0,0,4,0" />
+              <Button Content="{loc:Tr Precise.NextNode}" Click="OnNextNode"
+                      Padding="6,3" />
+            </StackPanel>
+
+            <TextBlock Text="{loc:Tr Precise.Hint}" TextWrapping="Wrap"
+                       Foreground="#777" FontSize="11" Margin="0,8,0,0" LineHeight="18" />
+
+            <Separator Margin="0,12" />
+            <TextBlock Text="{loc:Tr Panel.ToolHint}" FontWeight="Bold" Margin="0,0,0,6" />
+            <TextBlock Text="{Binding ToolHint}" TextWrapping="Wrap"
+                       Foreground="#666" LineHeight="19" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

@@ -1,0 +1,218 @@
+{
+  "source": "نحوه ترسیم ایزومتریک گاز.pdf (صفحات ۱–۲) + rule.xlsx",
+  "paper": "A3",
+  "layout": "ایزومتریک و پلان در سمت راست کاغذ؛ کادر عنوان در پایین",
+  "sourceLegend": {
+    "manual": "ورود دستی توسط کاربر",
+    "manual:image": "آپلود تصویر توسط کاربر",
+    "auto:iso": "محاسبه خودکار از نقشه ایزومتریک",
+    "auto:calc": "محاسبه خودکار از سایر فیلدها",
+    "auto:contractor": "از فرم مشخصات مجری پر می‌شود",
+    "auto:system": "از سیستم گرفته می‌شود"
+  },
+  "fields": [
+    {
+      "id": 1,
+      "faLabel": "تعداد طبقات ساختمان",
+      "source": "manual",
+      "dataType": "int",
+      "notes": ""
+    },
+    {
+      "id": 2,
+      "faLabel": "تعداد واحد ساختمان",
+      "source": "manual",
+      "dataType": "int",
+      "notes": "در محاسبه سایز کلکتور استفاده می‌شود"
+    },
+    {
+      "id": 3,
+      "faLabel": "متراژ کل لوله‌کشی",
+      "source": "auto:iso",
+      "dataType": "decimal",
+      "notes": "مجموع طول همه لوله‌ها از ایزومتریک"
+    },
+    {
+      "id": 4,
+      "faLabel": "نام مالک",
+      "source": "manual",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 5,
+      "faLabel": "نام مدیرعامل شرکت",
+      "source": "auto:contractor",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 6,
+      "faLabel": "امضای مالک",
+      "source": "manual:image",
+      "dataType": "image",
+      "notes": "آپلود تصویر"
+    },
+    {
+      "id": 7,
+      "faLabel": "تصویر کروکی محل",
+      "source": "manual:image",
+      "dataType": "image",
+      "notes": "از گوگل‌مپ دریافت و در کادر قرار می‌گیرد"
+    },
+    {
+      "id": 8,
+      "faLabel": "متراژ لوله به تفکیک اینچ",
+      "source": "auto:iso",
+      "dataType": "table",
+      "notes": "به ازای هر سایز + جمع کل"
+    },
+    {
+      "id": 9,
+      "faLabel": "تعداد زانویی/تبدیل/بوشن/سه‌راهی/شیر",
+      "source": "manual",
+      "dataType": "table",
+      "notes": "تفکیک جوشی/دنده‌ای"
+    },
+    {
+      "id": 10,
+      "faLabel": "نام شرکت مجری",
+      "source": "auto:contractor",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 11,
+      "faLabel": "نام و آدرس مالک",
+      "source": "manual",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 12,
+      "faLabel": "آدرس شرکت مجری",
+      "source": "auto:contractor",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 13,
+      "faLabel": "مهر و امضای شرکت مجری",
+      "source": "auto:contractor",
+      "dataType": "image",
+      "notes": ""
+    },
+    {
+      "id": 14,
+      "faLabel": "تاریخ ترسیم",
+      "source": "auto:system",
+      "dataType": "date-jalali",
+      "notes": "تاریخ روز شمسی از سیستم"
+    },
+    {
+      "id": 15,
+      "faLabel": "دورترین نقطه مصرف (L)",
+      "source": "auto:iso",
+      "dataType": "decimal",
+      "notes": "ورودی مستقیم موتور سایزبندی"
+    },
+    {
+      "id": 16,
+      "faLabel": "زیربنای حرارتی (U.S)",
+      "source": "manual",
+      "dataType": "decimal",
+      "notes": ""
+    },
+    {
+      "id": 17,
+      "faLabel": "زیربنای کل (T.S)",
+      "source": "manual",
+      "dataType": "decimal",
+      "notes": ""
+    },
+    {
+      "id": 18,
+      "faLabel": "تعداد و میزان مصرف هر مصرف‌کننده",
+      "source": "auto:iso",
+      "dataType": "table",
+      "notes": "تعداد از ایزومتریک × ضریب استاندارد"
+    },
+    {
+      "id": 19,
+      "faLabel": "جمع میزان مصرف و تعداد",
+      "source": "auto:calc",
+      "dataType": "decimal",
+      "notes": "TOTAL"
+    },
+    {
+      "id": 20,
+      "faLabel": "امضا و اثر انگشت مالک",
+      "source": "manual:image",
+      "dataType": "image",
+      "notes": ""
+    },
+    {
+      "id": 21,
+      "faLabel": "نام مدیرعامل شرکت (تکرار)",
+      "source": "auto:contractor",
+      "dataType": "text",
+      "notes": "هم‌مقدار با فیلد ۵"
+    },
+    {
+      "id": 22,
+      "faLabel": "شماره نقشه",
+      "source": "manual",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 23,
+      "faLabel": "تاریخ تایید نقشه",
+      "source": "manual",
+      "dataType": "date-jalali",
+      "notes": ""
+    },
+    {
+      "id": 24,
+      "faLabel": "مهر و امضاء تایید کننده",
+      "source": "manual:image",
+      "dataType": "image",
+      "notes": ""
+    },
+    {
+      "id": 25,
+      "faLabel": "مهر و امضای بازرس",
+      "source": "manual:image",
+      "dataType": "image",
+      "notes": ""
+    },
+    {
+      "id": 26,
+      "faLabel": "بازرس",
+      "source": "manual",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 27,
+      "faLabel": "کد شرکت مجری",
+      "source": "auto:contractor",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 28,
+      "faLabel": "شماره فیش بانکی",
+      "source": "manual",
+      "dataType": "text",
+      "notes": ""
+    },
+    {
+      "id": 29,
+      "faLabel": "نوع پروژه (توکار/روکار)",
+      "source": "manual",
+      "dataType": "enum",
+      "notes": "توکار | روکار"
+    }
+  ]
+}

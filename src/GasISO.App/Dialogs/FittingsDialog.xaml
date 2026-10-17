@@ -1,0 +1,77 @@
+<Window x:Class="GasISO.App.Dialogs.FittingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="جدول اتصالات"
+        Height="400" Width="470"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        FlowDirection="RightToLeft"
+        FontFamily="{DynamicResource AppFont}">
+  <Grid Margin="16">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="110" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="70" />
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0" Grid.Column="0" Text="نوع اتصال" FontWeight="Bold" Margin="0,0,0,8" />
+    <TextBlock Grid.Row="0" Grid.Column="1" Text="جوشی" FontWeight="Bold" Margin="6,0,0,8" />
+    <TextBlock Grid.Row="0" Grid.Column="2" Text="دنده‌ای" FontWeight="Bold" Margin="6,0,0,8" />
+    <TextBlock Grid.Row="0" Grid.Column="3" Text="پیشنهاد" FontWeight="Bold" Foreground="#777"
+               Margin="6,0,0,8" />
+
+    <TextBlock Grid.Row="1" Grid.Column="0" Text="زانویی" VerticalAlignment="Center" Margin="0,4" />
+    <TextBox   Grid.Row="1" Grid.Column="1" x:Name="ElbowW" Margin="6,4" Padding="4" />
+    <TextBox   Grid.Row="1" Grid.Column="2" x:Name="ElbowT" Margin="6,4" Padding="4" />
+    <TextBlock Grid.Row="1" Grid.Column="3" x:Name="ElbowHint" VerticalAlignment="Center"
+               Foreground="#777" Margin="6,4" />
+
+    <TextBlock Grid.Row="2" Grid.Column="0" Text="تبدیل" VerticalAlignment="Center" Margin="0,4" />
+    <TextBox   Grid.Row="2" Grid.Column="1" x:Name="ReducerW" Margin="6,4" Padding="4" />
+    <TextBox   Grid.Row="2" Grid.Column="2" x:Name="ReducerT" Margin="6,4" Padding="4" />
+    <TextBlock Grid.Row="2" Grid.Column="3" x:Name="ReducerHint" VerticalAlignment="Center"
+               Foreground="#777" Margin="6,4" />
+
+    <TextBlock Grid.Row="3" Grid.Column="0" Text="بوشن" VerticalAlignment="Center" Margin="0,4" />
+    <TextBox   Grid.Row="3" Grid.Column="1" x:Name="CouplingW" Margin="6,4" Padding="4" />
+    <TextBox   Grid.Row="3" Grid.Column="2" x:Name="CouplingT" Margin="6,4" Padding="4" />
+    <TextBlock Grid.Row="3" Grid.Column="3" Text="دستی" VerticalAlignment="Center"
+               Foreground="#999" Margin="6,4" />
+
+    <TextBlock Grid.Row="4" Grid.Column="0" Text="سه‌راهی" VerticalAlignment="Center" Margin="0,4" />
+    <TextBox   Grid.Row="4" Grid.Column="1" x:Name="TeeW" Margin="6,4" Padding="4" />
+    <TextBox   Grid.Row="4" Grid.Column="2" x:Name="TeeT" Margin="6,4" Padding="4" />
+    <TextBlock Grid.Row="4" Grid.Column="3" x:Name="TeeHint" VerticalAlignment="Center"
+               Foreground="#777" Margin="6,4" />
+
+    <TextBlock Grid.Row="5" Grid.Column="0" Text="شیر" VerticalAlignment="Center" Margin="0,4" />
+    <TextBox   Grid.Row="5" Grid.Column="1" x:Name="ValveW" Margin="6,4" Padding="4" />
+    <TextBox   Grid.Row="5" Grid.Column="2" x:Name="ValveT" Margin="6,4" Padding="4" />
+    <TextBlock Grid.Row="5" Grid.Column="3" x:Name="ValveHint" VerticalAlignment="Center"
+               Foreground="#777" Margin="6,4" />
+
+    <Button Grid.Row="6" Grid.ColumnSpan="4" HorizontalAlignment="Right" Margin="0,12,0,0"
+            Padding="10,5" Click="OnApplySuggestion"
+            Content="درج مقادیر پیشنهادی در ستون جوشی" />
+
+    <TextBlock Grid.Row="7" Grid.ColumnSpan="4" VerticalAlignment="Bottom" Foreground="#777"
+               TextWrapping="Wrap" Margin="0,10,0,0"
+               Text="پیشنهادها از هندسه‌ی نقشه برآورد می‌شوند و فقط راهنمای شمارش‌اند؛ عدد نهایی با شماست. بوشن به طول شاخه‌های لوله بستگی دارد و از نقشه قابل استخراج نیست." />
+
+    <StackPanel Grid.Row="8" Grid.ColumnSpan="4" Orientation="Horizontal"
+                HorizontalAlignment="Left" Margin="0,12,0,0">
+      <Button Content="تأیید" Width="90" Padding="6" IsDefault="True" Click="OnOk" />
+      <Button Content="انصراف" Width="90" Padding="6" Margin="8,0,0,0" IsCancel="True" />
+    </StackPanel>
+  </Grid>
+</Window>

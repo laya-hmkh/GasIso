@@ -1,0 +1,44 @@
+<Window x:Class="GasISO.App.Dialogs.CrashDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="خطای غیرمنتظره"
+        Height="420" Width="560"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResize"
+        FlowDirection="RightToLeft"
+        FontFamily="{DynamicResource AppFont}">
+  <DockPanel Margin="16">
+
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="متأسفانه خطای غیرمنتظره‌ای رخ داد."
+                 FontSize="15" FontWeight="Bold" Margin="0,0,0,10" />
+
+      <Border x:Name="RescueBanner" Padding="10" CornerRadius="3" Margin="0,0,0,12">
+        <TextBlock x:Name="RescueText" TextWrapping="Wrap" />
+      </Border>
+
+      <TextBlock Text="جزئیات فنی (برای ارسال به پشتیبانی):"
+                 Foreground="#666" Margin="0,0,0,6" />
+    </StackPanel>
+
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+      <Button x:Name="ContinueButton" Content="ادامه‌ی کار" Width="110" Padding="6"
+              Click="OnContinue" />
+      <Button Content="بستن برنامه" Width="110" Padding="6" Margin="8,0,0,0"
+              Click="OnClose" />
+      <Button Content="کپی جزئیات" Width="110" Padding="6" Margin="8,0,0,0"
+              Click="OnCopy" />
+      <Button Content="پوشه‌ی لاگ‌ها" Width="110" Padding="6" Margin="8,0,0,0"
+              Click="OnOpenLogs" />
+    </StackPanel>
+
+    <TextBox x:Name="DetailsBox"
+             IsReadOnly="True"
+             FontFamily="Consolas, Courier New"
+             FontSize="11"
+             FlowDirection="LeftToRight"
+             TextWrapping="NoWrap"
+             VerticalScrollBarVisibility="Auto"
+             HorizontalScrollBarVisibility="Auto" />
+  </DockPanel>
+</Window>

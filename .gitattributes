@@ -1,0 +1,31 @@
+# پایان خط در مخزن همیشه LF ذخیره می‌شود و هنگام checkout روی ویندوز به CRLF
+# برمی‌گردد. صریح نوشته شده تا به تنظیم core.autocrlf هر کلون وابسته نباشد —
+# وگرنه کلون بعدی ممکن است کل فایل‌ها را «تغییریافته» نشان بدهد.
+* text=auto
+
+# فایل‌های متنی پروژه
+*.cs      text diff=csharp
+*.xaml    text
+*.csproj  text
+*.props   text
+*.sln     text
+*.json    text
+*.md      text
+*.html    text
+*.py      text
+*.ps1     text
+*.iss     text
+*.txt     text
+*.giso    text
+
+# باینری‌ها — هرگز نباید پایان خطشان دست بخورد یا diff متنی بگیرند
+*.ttf     binary
+*.ico     binary
+*.png     binary
+*.jpg     binary
+*.mp4     binary
+*.pdf     binary
+*.docx    binary
+*.xlsx    binary
+*.exe     binary
+*.dll     binary

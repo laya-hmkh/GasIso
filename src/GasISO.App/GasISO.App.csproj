@@ -1,0 +1,60 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets\gasiso.ico</ApplicationIcon>
+    <AssemblyName>GasISO</AssemblyName>
+    <RootNamespace>GasISO.App</RootNamespace>
+  </PropertyGroup>
+
+  <!-- فراداده‌ای که در خصوصیات فایل ویندوز و در نصب‌کننده دیده می‌شود -->
+  <PropertyGroup>
+    <Product>GasISO</Product>
+    <AssemblyTitle>GasISO — نقشه‌کشی ایزومتریک گاز</AssemblyTitle>
+    <Description>نرم‌افزار ترسیم نقشه‌ی ایزومتریک لوله‌کشی گاز</Description>
+    <Version>1.5.0</Version>
+    <FileVersion>1.5.0.0</FileVersion>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+    <Copyright>© 1405</Copyright>
+    <NeutralLanguage>fa-IR</NeutralLanguage>
+  </PropertyGroup>
+
+  <!-- آیکون باید کنار خروجی هم باشد تا نصب‌کننده بتواند برش دارد -->
+  <ItemGroup>
+    <None Include="assets\gasiso.ico" CopyToOutputDirectory="PreserveNewest" Link="assets\gasiso.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="SkiaSharp.Views.WPF" Version="2.88.8" />
+    <!-- شکل‌دهی متن فارسی: بدون آن حروف نمی‌چسبند و ترتیب برعکس می‌شود. -->
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="2.88.8" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+    <!-- لاگ‌گیری ساخت‌یافته (NFR-10) -->
+    <PackageReference Include="Serilog" Version="4.1.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GasISO.Domain\GasISO.Domain.csproj" />
+  </ItemGroup>
+
+  <!-- قلم فارسی همراه برنامه بسته‌بندی می‌شود؛ خروجی PDF آن را جاسازی می‌کند
+       و جاسازی یعنی توزیع، پس باید قلمی با مجوز آزاد باشد.
+       متن مجوز (OFL.txt) هم باید همراه محصول توزیع شود. -->
+  <ItemGroup>
+    <None Include="assets\fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" Link="assets\fonts\%(Filename)%(Extension)" />
+    <!-- الگو استفاده می‌شود تا نبودِ فایل، ساخت را متوقف نکند. -->
+    <None Include="assets\fonts\*.txt" CopyToOutputDirectory="PreserveNewest" Link="assets\fonts\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- فایل‌های زبان رابط کاربری -->
+  <ItemGroup>
+    <None Include="assets\lang\*.json" CopyToOutputDirectory="PreserveNewest" Link="assets\lang\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- داده‌های مرجع کنار خروجی کپی می‌شوند تا برنامه در زمان اجرا بخواندشان. -->
+  <ItemGroup>
+    <None Include="..\..\data\*.json" Link="data\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

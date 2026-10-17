@@ -1,0 +1,34 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GasISO.Domain", "GasISO.Domain\GasISO.Domain.csproj", "{9FB58A8F-C61B-44AD-85BB-2F93A2879624}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GasISO.Domain.Tests", "GasISO.Domain.Tests\GasISO.Domain.Tests.csproj", "{B09DA1C8-0FE0-436B-9520-2E75BE198E62}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GasISO.App", "GasISO.App\GasISO.App.csproj", "{C9793C63-9115-4A79-8D8D-CEAA56E7B342}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9FB58A8F-C61B-44AD-85BB-2F93A2879624}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9FB58A8F-C61B-44AD-85BB-2F93A2879624}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9FB58A8F-C61B-44AD-85BB-2F93A2879624}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9FB58A8F-C61B-44AD-85BB-2F93A2879624}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B09DA1C8-0FE0-436B-9520-2E75BE198E62}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B09DA1C8-0FE0-436B-9520-2E75BE198E62}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B09DA1C8-0FE0-436B-9520-2E75BE198E62}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B09DA1C8-0FE0-436B-9520-2E75BE198E62}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C9793C63-9115-4A79-8D8D-CEAA56E7B342}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C9793C63-9115-4A79-8D8D-CEAA56E7B342}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C9793C63-9115-4A79-8D8D-CEAA56E7B342}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C9793C63-9115-4A79-8D8D-CEAA56E7B342}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {E5A86E75-7EA8-4ED3-88A9-1CE028E118BB}
+	EndGlobalSection
+EndGlobal

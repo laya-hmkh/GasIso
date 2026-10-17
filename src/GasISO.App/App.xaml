@@ -1,0 +1,14 @@
+<Application x:Class="GasISO.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <!-- رابط دوزبانه: پیش‌فرض فارسی راست‌به‌چپ.
+         قلم از منبع AppFont می‌آید که هنگام راه‌اندازی در App.OnStartup
+         مقداردهی می‌شود؛ همان قلمی که روی برگه و در PDF هم به کار می‌رود. -->
+    <Style TargetType="Window">
+      <Setter Property="FlowDirection" Value="RightToLeft" />
+      <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
+    </Style>
+  </Application.Resources>
+</Application>

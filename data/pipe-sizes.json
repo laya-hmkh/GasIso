@@ -1,0 +1,59 @@
+{
+  "sizes": [
+    {
+      "key": "1/2\"",
+      "inch": 0.5,
+      "order": 0,
+      "color": "#000000"
+    },
+    {
+      "key": "3/4\"",
+      "inch": 0.75,
+      "order": 1,
+      "color": "#E71224"
+    },
+    {
+      "key": "1\"",
+      "inch": 1.0,
+      "order": 2,
+      "color": "#00A0D7"
+    },
+    {
+      "key": "1 1/4\"",
+      "inch": 1.25,
+      "order": 3,
+      "color": "#66CC00"
+    },
+    {
+      "key": "1 1/2\"",
+      "inch": 1.5,
+      "order": 4,
+      "color": "#33CCFF"
+    },
+    {
+      "key": "2\"",
+      "inch": 2.0,
+      "order": 5,
+      "color": "#CC6600"
+    },
+    {
+      "key": "2 1/2\"",
+      "inch": 2.5,
+      "order": 6,
+      "color": "#FF0066"
+    },
+    {
+      "key": "3\"",
+      "inch": 3.0,
+      "order": 7,
+      "color": "#008C3A"
+    },
+    {
+      "key": "4\"",
+      "inch": 4.0,
+      "order": 8,
+      "color": "#849398"
+    }
+  ],
+  "colorSource": "rule.xlsx ink annotations (legend شرح رنگ ها)"
+}
