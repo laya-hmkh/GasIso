@@ -26,7 +26,11 @@
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0" Text="شماره نقشه" Foreground="#555" Margin="0,4" />
-        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="NumberText" FontWeight="Bold" FontSize="15" Margin="0,4" />
+        <!-- شماره چپ‌به‌راست نمایش داده می‌شود، هم‌جهت با کادر تأیید زیر. در زمینه‌ی
+             راست‌به‌چپ، الگوریتم دوجهته «1405-TEST-001» را «TEST-001-1405» نشان می‌داد —
+             درست در پنجره‌ای که کاربر باید شماره را با دقت ببیند و دوباره بنویسد. -->
+        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="NumberText" FontWeight="Bold" FontSize="15" Margin="0,4"
+                   FlowDirection="LeftToRight" HorizontalAlignment="Left" />
 
         <TextBlock Grid.Row="1" Text="آدرس ملک" Foreground="#555" Margin="0,4" />
         <TextBlock Grid.Row="1" Grid.Column="1" x:Name="AddressText" TextWrapping="Wrap" Margin="0,4" />

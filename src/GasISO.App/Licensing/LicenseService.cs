@@ -105,13 +105,23 @@ internal sealed class LicenseService
         return LicensePolicy.DecideExport(Status, Classify(meta), Change(meta, network));
     }
 
-    /// <summary>کمبودهای ثبت، پیش از نشان دادن پنجره‌ی تأیید.</summary>
+    /// <summary>کمبودهای ثبت، پیش از نشان دادن هر پنجره‌ای.</summary>
     public IReadOnlyList<string> RegistrationProblems(
-        ProjectMetadata meta, ContractorInfo contractor, GasNetwork network) =>
-        Status.License is { } license
-            ? LicensePolicy.RegistrationProblems(license, meta.DrawingNumber, meta.OwnerAddress,
-                                                 contractor.Stamp, contractor.UnionStamp, network)
-            : [LicensePolicy.Describe(Status.State)];
+        ProjectMetadata meta, ContractorInfo contractor, GasNetwork network)
+    {
+        if (Status.License is not { } license) return [LicensePolicy.Describe(Status.State)];
+
+        var problems = LicensePolicy.RegistrationProblems(
+            license, meta.DrawingNumber, meta.OwnerAddress,
+            contractor.Stamp, contractor.UnionStamp, network).ToList();
+
+        if (_authority.IsNumberRegistered(meta.DrawingNumber))
+            // شماره در سطر جدا: MessageBox ویندوز متن را چپ‌به‌راست می‌چیند و شماره‌ی
+            // لاتین وسط جمله‌ی فارسی، با گیومه‌ها و خط‌تیره‌اش به‌هم می‌ریخت.
+            problems.Add("این شماره‌ی نقشه قبلاً ثبت شده است:\n   " + meta.DrawingNumber!.Trim() +
+                         "\n   هر نقشه‌ی تازه شماره‌ی تازه‌ای از نظام مهندسی لازم دارد.");
+        return problems;
+    }
 
     /// <exception cref="LicenseException">ثبت ممکن نشد؛ پیام دلیلش را می‌گوید.</exception>
     public DrawingRegistration Register(ProjectMetadata meta, ContractorInfo contractor, GasNetwork network)

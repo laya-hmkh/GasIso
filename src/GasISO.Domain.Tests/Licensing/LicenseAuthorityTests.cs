@@ -185,6 +185,25 @@ public class LicenseAuthorityTests
         Assert.Equal(49, authority.Status.Remaining);   // ثبت ناموفق توکن نمی‌خورد
     }
 
+    /// <summary>
+    /// شماره‌ی تکراری باید پیش از هر پنجره‌ای گفته شود، نه پس از اینکه کاربر مسیر
+    /// PDF را انتخاب و ثبت را تأیید کرد.
+    /// </summary>
+    [Fact]
+    public void DuplicateNumber_IsKnownBeforeRegistering()
+    {
+        using var f = new LicenseFixture();
+        var authority = f.Installed();
+
+        Assert.False(authority.IsNumberRegistered("1405-777"));
+        authority.Register(f.Request(LicenseFixture.Network(), "1405-777"), T0.AddHours(1));
+
+        Assert.True(authority.IsNumberRegistered("1405-777"));
+        Assert.True(authority.IsNumberRegistered(" 1405-777 "));
+        Assert.False(authority.IsNumberRegistered("1405-778"));
+        Assert.False(authority.IsNumberRegistered(null));
+    }
+
     [Fact]
     public void RegistrationRequires_NumberAddressAndStamp()
     {

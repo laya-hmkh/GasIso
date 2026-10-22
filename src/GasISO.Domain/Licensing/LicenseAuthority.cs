@@ -290,6 +290,27 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         return same ? DrawingLicenseState.Registered : DrawingLicenseState.Unverified;
     }
 
+    /// <summary>
+    /// آیا این شماره‌ی نقشه قبلاً از لایسنس‌های این مشتری روی این دستگاه ثبت شده؟
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Register"/> خودش هم می‌سنجد؛ این برای گفتنِ زودتر است — پیش از
+    /// اینکه کاربر مسیر PDF را انتخاب و ثبت را تأیید کند و تازه بشنود نمی‌شود.
+    /// </remarks>
+    public bool IsNumberRegistered(string? drawingNumber)
+    {
+        if (string.IsNullOrWhiteSpace(drawingNumber) || Status.License is not { } license) return false;
+        try
+        {
+            return UsageLedger.Load(_store.ReadLedger(license.CustomerId), StateKey(license.CustomerId))
+                              .ContainsNumber(drawingNumber.Trim());
+        }
+        catch (LicenseException)
+        {
+            return false;   // خطای خواندن را خودِ Register با پیام درست گزارش می‌کند
+        }
+    }
+
     public DrawingRegistration Register(RegistrationRequest request, DateTime nowUtc)
     {
         var status = Refresh(nowUtc);
@@ -309,8 +330,10 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         // شماره‌ی نظام مهندسی مال یک پروژه است. ثبت دوباره‌اش یعنی همان پروژه
         // دو توکن خورده یا یک شماره برای دو ساختمان به کار رفته — هر دو خطاست.
         if (ledger.ContainsNumber(number))
+            // شماره در سطر جدا: MessageBox ویندوز متن را چپ‌به‌راست می‌چیند و شماره‌ی
+            // لاتین وسط جمله‌ی فارسی، با گیومه‌ها و خط‌تیره‌اش به‌هم می‌ریخت.
             throw new LicenseException(
-                $"شماره‌ی نقشه‌ی «{number}» قبلاً ثبت شده است.\n" +
+                "این شماره‌ی نقشه قبلاً ثبت شده است:\n" + number + "\n" +
                 "هر نقشه‌ی تازه شماره‌ی تازه‌ای از نظام مهندسی لازم دارد.");
 
         var registration = new DrawingRegistration

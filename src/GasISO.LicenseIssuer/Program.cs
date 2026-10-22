@@ -8,6 +8,7 @@ using GasISO.Domain.Licensing;
 //   gasiso-issuer keygen  <پوشه‌ی بیرون از مخزن>
 //   gasiso-issuer issue   <درخواست.gisoreq> --key <private.pem> [--days 30] [--quota 50]
 //                                           [--from yyyy-MM-dd] [--out <لایسنس.gisolic>]
+//                                           [--customer-id <شناسه>]   ← فقط برای انتقال دستگاه
 //   gasiso-issuer inspect <لایسنس.gisolic> --pub <public.pem>
 //
 // کلید خصوصی با رمز عبور رمزنگاری می‌شود. رمز را می‌شود در متغیر محیطی
@@ -48,6 +49,7 @@ static int Usage()
           issue   <درخواست.gisoreq>       صدور لایسنس از روی درخواست مشتری
                   --key <private.pem>
                   [--days 30] [--quota 50] [--from yyyy-MM-dd] [--out <فایل>]
+                  [--customer-id <شناسه>]   برای انتقال به رایانه‌ی تازه
           inspect <لایسنس.gisolic>        نمایش و تأیید یک لایسنس
                   --pub <public.pem>
         """);
@@ -118,13 +120,31 @@ static int Issue(string[] args)
         throw new LicenseException(
             $"درخواست {request.Stamps.Count} مهر دارد؛ سقف هر لایسنس {License.MaxStamps} مهر است.");
 
-    bool renewal = request.CustomerId is not null;
+    // انتقال به رایانه‌ی تازه: روی دستگاه جدید هنوز لایسنسی نیست، پس درخواست
+    // شناسه‌ی مشتری ندارد. بدون این گزینه، ابزار او را مشتری تازه می‌شمرد و همه‌ی
+    // نقشه‌های ثبت‌شده‌ی قبلی‌اش روی رایانه‌ی جدید «تأییدنشده» و فقط‌خواندنی
+    // می‌شدند — چون مُهر ثبت به شناسه‌ی مشتری گره خورده است. شناسه را صاحب
+    // نرم‌افزار از issued-licenses.csv برمی‌دارد.
+    Guid? overrideCustomer = null;
+    if (Option(args, "--customer-id") is { } cid)
+    {
+        if (!Guid.TryParse(cid, out var parsed))
+            throw new LicenseException("شناسه‌ی مشتری معتبر نیست (از ستون customerId دفتر صدور بردارید).");
+        if (request.CustomerId is { } existing && existing != parsed)
+            throw new LicenseException(
+                $"این درخواست از قبل شناسه‌ی مشتری دیگری دارد ({existing}).\n" +
+                "--customer-id فقط برای رایانه‌ای است که هنوز لایسنس ندارد.");
+        overrideCustomer = parsed;
+    }
+
+    var customerId = overrideCustomer ?? request.CustomerId;
+    bool renewal = customerId is not null;
     var license = new License
     {
         LicenseId = Guid.NewGuid(),
         // تمدید و انتقال همان شناسه‌ی مشتری را نگه می‌دارند تا نقشه‌های ثبت‌شده‌ی
         // قبلی معتبر بمانند.
-        CustomerId = request.CustomerId ?? Guid.NewGuid(),
+        CustomerId = customerId ?? Guid.NewGuid(),
         Plan = Plans.Monthly,
         CustomerName = request.CustomerName,
         CompanyCode = request.CompanyCode,
@@ -146,7 +166,8 @@ static int Issue(string[] args)
     Console.WriteLine($"""
 
         مشتری      : {license.CustomerName}  (کد شرکت {license.CompanyCode ?? "—"})
-        نوع        : {(renewal ? "تمدید / انتقال" : "مشتری تازه")}
+        نوع        : {(overrideCustomer is not null ? "انتقال به رایانه‌ی تازه" : renewal ? "تمدید" : "مشتری تازه")}
+        شناسه‌ی مشتری: {license.CustomerId}
         دستگاه     : {license.MachineId}
         از          : {Jalali(license.ValidFromUtc)}
         تا          : {Jalali(license.ValidUntilUtc)}   ({days} روز)
