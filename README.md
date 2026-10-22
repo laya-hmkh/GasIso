@@ -53,7 +53,7 @@ cd src && dotnet run --project GasISO.App
 > **کلید خصوصی لایسنس هرگز وارد مخزن نمی‌شود.** `ProductKey.cs` فعلاً کلید
 > توسعه دارد و `installer\build.ps1` با آن نصب‌کننده نمی‌سازد.
 > همه‌ی جزئیات و روال کلید واقعی: [HANDOVER.md](HANDOVER.md) بخش ۱۱؛
-> راهنمای صاحب نرم‌افزار: [docs/issuer-guide.md](docs/issuer-guide.md).
+> راهنمای صاحب نرم‌افزار (Word): `docs/راهنمای صدور لایسنس GasISO.docx`.
 
 ## الگوریتم سایزبندی
 

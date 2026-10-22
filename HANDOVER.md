@@ -667,8 +667,8 @@ chrome.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="docs\
 برداشته نشود نصب‌کننده نمی‌سازد (برای آزمایش: `-AllowDevelopmentKey`).
 
 1. `installer\build-issuer.ps1` → پوشه‌ی `installer\out\issuer\` (exe تک‌فایل +
-   راهنمای فارسی) را با فلش به مهندس همه‌خانی بدهید.
-2. او روی رایانه‌ی خودش و با رمز خودش `keygen` می‌کند (راهنما بخش ۱) و
+   راهنمای Word) را با فلش به مهندس همه‌خانی بدهید.
+2. او روی رایانه‌ی خودش و با رمز خودش `keygen` می‌کند (راهنمای Word، بخش ۳) و
    **فقط** فایل `gasiso-license-public.pem` را می‌فرستد.
 3. محتوای آن را در `ProductKey.PublicKeyPem` بگذارید، `IsDevelopment` را `false`
    کنید و خط نشان را بردارید. `LicenseSecrets.Secret` را **دست نزنید**.
@@ -736,7 +736,7 @@ LocalAppData) با هم، شمارش سهمیه را صفر می‌کند — آ
 | `docs/راهنمای GasISO.pdf` | راهنمای کاربر، ۲۹ صفحه فارسی |
 | `docs/guide.html` | منبع راهنما — برای به‌روزرسانی این را ویرایش کنید |
 | `installer/README.md` | ساخت نصب‌کننده و ابزار صدور |
-| `docs/issuer-guide.md` | راهنمای ابزار صدور لایسنس، ویژه‌ی صاحب نرم‌افزار |
+| `docs/راهنمای صدور لایسنس GasISO.docx` | راهنمای صدور لایسنس و کارهای صاحب نرم‌افزار (Word — منبع همین فایل است؛ در Word ویرایش کنید) |
 | `src/GasISO.App/assets/fonts/README.md` | چرایی انتخاب قلم و مجوزش |
 
 > **الزام مجوز OSM — قابل مذاکره نیست:** نوشته‌ی «© OpenStreetMap contributors»

@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $root    = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\GasISO.LicenseIssuer\GasISO.LicenseIssuer.csproj'
 $out     = Join-Path $PSScriptRoot 'out\issuer'
-$guide   = Join-Path $root 'docs\issuer-guide.md'
+$guide   = Join-Path $root 'docs\راهنمای صدور لایسنس GasISO.docx'
 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
@@ -28,7 +28,7 @@ dotnet publish $project -c Release -r win-x64 --self-contained true `
     -p:DebugType=none -o $out --nologo
 if ($LASTEXITCODE -ne 0) { throw 'انتشار ابزار صدور ناموفق بود.' }
 
-Copy-Item $guide (Join-Path $out 'راهنمای ابزار صدور لایسنس.md')
+Copy-Item $guide $out
 
 # نگهبان: هیچ کلید یا لایسنسی نباید در پوشه‌ی خروجی باشد.
 $leaked = Get-ChildItem $out -Recurse -File -Include *.pem, *.key, *.gisolic, *.gisoreq, issued-licenses.csv

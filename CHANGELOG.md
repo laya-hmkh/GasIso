@@ -32,7 +32,7 @@
 - **ابزار صدور `gasiso-issuer.exe`** (تک‌فایل، بدون نیاز به نصب دات‌نت):
   `keygen` یک بار، `issue` برای مشتری تازه/تمدید/انتقال (`--customer-id`)،
   `inspect` برای بررسی. هر صدور در `issued-licenses.csv` کنار کلید ثبت می‌شود.
-  ساخت: `installer\build-issuer.ps1`. راهنما: `docs/issuer-guide.md`.
+  ساخت: `installer\build-issuer.ps1`. راهنمای Word صاحب نرم‌افزار: `docs/راهنمای صدور لایسنس GasISO.docx`.
 
 ### فنی
 

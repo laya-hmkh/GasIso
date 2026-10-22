@@ -33,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File installer\build-issuer.ps1
 ```
 
 خروجی: `installer\out\issuer\` — `gasiso-issuer.exe` (تک‌فایل، خودشمول،
-حدود ۳۵ مگابایت) به‌همراه راهنمای فارسی (`docs/issuer-guide.md`).
+حدود ۳۵ مگابایت) به‌همراه راهنمای Word صاحب نرم‌افزار (`docs/راهنمای صدور لایسنس GasISO.docx`).
 
 - این پوشه **فقط** برای رایانه‌ی صاحب نرم‌افزار است؛ با فلش جابه‌جا شود.
 - هرگز داخل `publish\` یا نصب‌کننده‌ی مشتری نرود.
