@@ -23,9 +23,15 @@
 
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
                 HorizontalAlignment="Left" Margin="0,14,0,0">
-      <Button Content="تأیید" Width="90" Padding="6" IsDefault="True" Click="OnOk" />
+      <Button x:Name="OkButton" Content="تأیید" Width="90" Padding="6" IsDefault="True" Click="OnOk" />
       <Button Content="انصراف" Width="90" Padding="6" Margin="8,0,0,0" IsCancel="True" />
     </StackPanel>
+
+    <!-- ثبت‌شده یا فقط‌خواندنی: بالای همه‌ی زبانه‌ها، چون قفل‌ها در دو زبانه‌ی مختلف‌اند. -->
+    <Border DockPanel.Dock="Top" x:Name="LockBanner" Visibility="Collapsed"
+            BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,10">
+      <TextBlock x:Name="LockBannerText" TextWrapping="Wrap" />
+    </Border>
 
     <TabControl>
 
@@ -108,17 +114,9 @@
           </Grid.RowDefinitions>
 
           <TextBlock Grid.Row="0" Text="شماره نقشه" />
-          <DockPanel Grid.Row="0" Grid.Column="1">
-            <Button DockPanel.Dock="Left" x:Name="UnlockDrawingNo" Content="تغییر شماره…"
-                    Padding="10,3" Margin="8,0,0,0" Visibility="Collapsed"
-                    Click="OnUnlockDrawingNumber" />
-            <TextBox x:Name="DrawingNoBox" />
-          </DockPanel>
-
-          <TextBlock Grid.Row="0" Grid.ColumnSpan="2" x:Name="DrawingNoLockNote"
-                     Visibility="Collapsed" Foreground="#B03A2E" TextWrapping="Wrap"
-                     Margin="0,26,0,0" FontSize="11"
-                     Text="این شماره پس از گرفتن خروجی PDF قفل شده است. نقشه‌ی چاپ‌شده و کد QR روی آن همین شماره را دارند." />
+          <!-- شماره‌ی نقشه را نظام مهندسی می‌دهد. پس از ثبت به هیچ وجه قابل تغییر
+               نیست — دکمه‌ی «تغییر شماره…» نگارش ۱٫۵ عمداً حذف شده است. -->
+          <TextBox Grid.Row="0" Grid.Column="1" x:Name="DrawingNoBox" />
 
           <TextBlock Grid.Row="1" Text="شماره فیش بانکی" />
           <TextBox   Grid.Row="1" Grid.Column="1" x:Name="ReceiptBox" />

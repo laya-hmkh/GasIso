@@ -41,8 +41,14 @@ public sealed record RegistrationRequest(
     EmbeddedImage? UnionStamp,
     GasNetwork Network);
 
-/// <summary>سه چیزی که پس از ثبت منجمد می‌شوند، آن‌طور که الان در سند هستند.</summary>
-public sealed record DrawingIdentity(string? DrawingNumber, string? OwnerAddress, EmbeddedImage? CompanyStamp);
+/// <summary>آنچه پس از ثبت منجمد می‌شود، آن‌طور که الان در سند هست.</summary>
+/// <param name="UnionStamp">
+/// مهر اتحادیه هم منجمد است: وگرنه عوض کردن تصویرش داخل فایل، برگه‌ی ثبت‌شده
+/// را با مهری چاپ می‌کرد که هنگام ثبت در لایسنس سنجیده نشده بود.
+/// </param>
+public sealed record DrawingIdentity(
+    string? DrawingNumber, string? OwnerAddress, EmbeddedImage? CompanyStamp,
+    EmbeddedImage? UnionStamp = null);
 
 /// <summary>
 /// مرجع لایسنس — تنها جایی که برنامه از آن می‌پرسد «مجاز است؟» و «توکن کم کن».
@@ -136,9 +142,24 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
 
     // ==================== وضعیت ====================
 
+    /// <remarks>
+    /// <b>هرگز استثنا نمی‌دهد.</b> این متد هنگام راه‌اندازی برنامه صدا زده
+    /// می‌شود؛ خطای خواندن دیسک یا رجیستری نباید برنامه را از باز شدن بیندازد.
+    /// خطا به یک وضعیت غیرفعال تبدیل می‌شود و متن واقعی‌اش در
+    /// <see cref="LicenseStatus.Detail"/> می‌ماند تا پشتیبانی بفهمد چه شده.
+    /// </remarks>
     public LicenseStatus Refresh(DateTime nowUtc)
     {
-        var text = _store.ReadLicense();
+        string? text;
+        try
+        {
+            text = _store.ReadLicense();
+        }
+        catch (LicenseException ex)
+        {
+            return Status = LicenseStatus.Missing(ex.Message);
+        }
+
         if (string.IsNullOrWhiteSpace(text))
             return Status = LicenseStatus.Missing();
 
@@ -152,7 +173,16 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
             return Status = LicenseStatus.Missing(ex.Message);
         }
 
-        return Status = Evaluate(license, nowUtc, persistClock: true);
+        try
+        {
+            return Status = Evaluate(license, nowUtc, persistClock: true);
+        }
+        catch (LicenseException ex)
+        {
+            // دفتر یا ساعت خوانده یا نوشته نشد. «دستکاری» نیست، ولی تا وقتی
+            // نمی‌شود سهمیه را شمرد، نمی‌شود ثبت را هم اجازه داد.
+            return Status = new LicenseStatus(LicenseState.LedgerTampered, license, 0, ex.Message);
+        }
     }
 
     public LicenseStatus Install(string licenseText, DateTime nowUtc)
@@ -248,13 +278,14 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         if (!registration.HasValidSeal(SealKey(license.CustomerId)))
             return DrawingLicenseState.Unverified;
 
-        // مُهر از گواهی ثبت محافظت می‌کند، ولی سه فیلد منجمد یک نسخه هم در خود
+        // مُهر از گواهی ثبت محافظت می‌کند، ولی فیلدهای منجمد یک نسخه هم در خود
         // سند دارند که چاپ می‌شود. اگر کسی آن نسخه را در ویرایشگر متن عوض کند،
         // گواهی سالم می‌ماند ولی برگه چیز دیگری نشان می‌دهد — پس باید یکی باشند.
         bool same =
             string.Equals(current.DrawingNumber?.Trim(), registration.DrawingNumber, StringComparison.Ordinal) &&
             string.Equals(current.OwnerAddress?.Trim(), registration.OwnerAddress, StringComparison.Ordinal) &&
-            string.Equals(StampHash.Of(current.CompanyStamp), registration.CompanyStampSha256, StringComparison.Ordinal);
+            string.Equals(StampHash.Of(current.CompanyStamp), registration.CompanyStampSha256, StringComparison.Ordinal) &&
+            string.Equals(StampHash.Of(current.UnionStamp), registration.UnionStampSha256, StringComparison.Ordinal);
 
         return same ? DrawingLicenseState.Registered : DrawingLicenseState.Unverified;
     }

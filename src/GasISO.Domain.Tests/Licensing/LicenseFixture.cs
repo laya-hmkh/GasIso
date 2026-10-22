@@ -112,7 +112,8 @@ internal sealed class LicenseFixture : IDisposable
         new(number, address, CompanyStamp, UnionStamp, network);
 
     public DrawingIdentity Identity(DrawingRegistration r) =>
-        new(r.DrawingNumber, r.OwnerAddress, CompanyStamp);
+        new(r.DrawingNumber, r.OwnerAddress, CompanyStamp,
+            r.UnionStampSha256 is null ? null : UnionStamp);
 
     public void Dispose()
     {

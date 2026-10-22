@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using GasISO.Domain.Model;
 
 namespace GasISO.Domain.Licensing;
@@ -22,6 +23,11 @@ public sealed class DrawingBaseline
     public List<BaselineConsumer> Consumers { get; init; } = [];
 
     /// <summary>تعداد اجزای قابل سنجش — مخرج درصد تغییر.</summary>
+    /// <remarks>
+    /// <c>JsonIgnore</c> همان قاعده‌ی <c>EmbeddedImage.IsEmpty</c>: خاصیت محاسبه‌ای
+    /// هم سریال می‌شود و کلید مرده‌ای در فایل نقشه می‌گذارد.
+    /// </remarks>
+    [JsonIgnore]
     public int Size => Pipes.Count + Consumers.Count;
 
     public static DrawingBaseline Capture(GasNetwork network) => new()

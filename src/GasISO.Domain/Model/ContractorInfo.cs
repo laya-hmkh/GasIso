@@ -76,6 +76,25 @@ public sealed class ContractorInfo
         LegacySignature = null;
     }
 
+    /// <summary>
+    /// رونوشت مستقل — برای منجمد کردن داخل نقشه‌ای که ثبت می‌شود.
+    /// </summary>
+    /// <remarks>
+    /// تصویرها هم کپی می‌شوند، نه ارجاع: اگر نقشه به همان شیء تنظیمات اشاره
+    /// می‌کرد، عوض کردن مهر در «مشخصات مجری» مهرِ منجمدِ نقشه‌ی ثبت‌شده را هم عوض
+    /// می‌کرد — دقیقاً همان چیزی که منجمد کردن قرار است جلویش را بگیرد.
+    /// </remarks>
+    public ContractorInfo Snapshot() => new()
+    {
+        CompanyCode = CompanyCode,
+        CompanyName = CompanyName,
+        CeoName = CeoName,
+        Address = Address,
+        Phone = Phone,
+        Stamp = Stamp.Copy(),
+        UnionStamp = UnionStamp.Copy()
+    };
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,

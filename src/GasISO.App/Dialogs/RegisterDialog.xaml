@@ -1,0 +1,70 @@
+<Window x:Class="GasISO.App.Dialogs.RegisterDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ثبت نقشه"
+        Width="520" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        FlowDirection="RightToLeft"
+        FontFamily="{DynamicResource AppFont}"
+        FocusManager.FocusedElement="{Binding ElementName=ConfirmBox}">
+  <StackPanel Margin="18">
+
+    <TextBlock x:Name="Lead" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,12" />
+
+    <Border BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="4" Padding="12" Background="#F8FAFB">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="110" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="شماره نقشه" Foreground="#555" Margin="0,4" />
+        <TextBlock Grid.Row="0" Grid.Column="1" x:Name="NumberText" FontWeight="Bold" FontSize="15" Margin="0,4" />
+
+        <TextBlock Grid.Row="1" Text="آدرس ملک" Foreground="#555" Margin="0,4" />
+        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="AddressText" TextWrapping="Wrap" Margin="0,4" />
+
+        <TextBlock Grid.Row="2" Text="شرکت مجری" Foreground="#555" Margin="0,4" />
+        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="CompanyText" TextWrapping="Wrap" Margin="0,4" />
+
+        <TextBlock Grid.Row="3" Text="مهرها" Foreground="#555" Margin="0,4" VerticalAlignment="Top" />
+        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
+          <StackPanel Margin="0,0,0,0">
+            <Border BorderBrush="#CCC" BorderThickness="1" Width="96" Height="72" Background="White">
+              <Image x:Name="CompanyStampImage" Stretch="Uniform" Margin="2" />
+            </Border>
+            <TextBlock Text="مهر شرکت" HorizontalAlignment="Center" Foreground="#777" FontSize="11" />
+          </StackPanel>
+          <StackPanel Margin="12,0,0,0">
+            <Border BorderBrush="#CCC" BorderThickness="1" Width="96" Height="72" Background="White">
+              <Image x:Name="UnionStampImage" Stretch="Uniform" Margin="2" />
+            </Border>
+            <TextBlock x:Name="UnionCaption" Text="مهر اتحادیه" HorizontalAlignment="Center"
+                       Foreground="#777" FontSize="11" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <TextBlock TextWrapping="Wrap" Margin="0,14,0,4" Foreground="#9A4A00"
+               Text="پس از ثبت، شماره‌ی نقشه، آدرس ملک و مهرها به هیچ وجه قابل تغییر نیستند. اگر شماره اشتباه باشد، تنها راه ثبت نقشه‌ی تازه با یک توکن دیگر است." />
+
+    <TextBlock Text="برای تأیید، شماره‌ی نقشه را دوباره بنویسید:" Margin="0,8,0,4" />
+    <TextBox x:Name="ConfirmBox" Padding="6" FontSize="15" TextChanged="OnConfirmChanged"
+             FlowDirection="LeftToRight" />
+    <TextBlock x:Name="MatchNote" Margin="0,4,0,0" FontSize="11" Foreground="#888" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,18,0,0">
+      <Button x:Name="RegisterButton" Content="ثبت و خروجی" IsDefault="True" IsEnabled="False"
+              Padding="18,6" Click="OnRegister" />
+      <Button Content="انصراف" IsCancel="True" Padding="18,6" Margin="8,0,0,0" />
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -99,6 +99,7 @@
         <Separator />
         <MenuItem Header="{loc:Tr Menu.Help.Logs}" Click="OnOpenLogs" />
         <Separator />
+        <MenuItem Header="{loc:Tr Menu.Help.License}" Click="OnLicense" />
         <MenuItem Header="{loc:Tr Menu.Help.About}" Click="OnAbout" />
         <MenuItem x:Name="TestCrashItem" Header="{loc:Tr Menu.Help.TestCrash}"
                   Click="OnTestCrash" Visibility="Collapsed" />
@@ -118,6 +119,18 @@
       <ComboBox x:Name="ConsumerBox" Width="170" SelectionChanged="OnConsumerChanged" />
     </ToolBar>
 
+    <!-- حالت نمایش / فقط‌خواندنی. همیشه دیده می‌شود، چون کاربر باید بداند چرا
+         ابزار لوله و ترسیم دقیق غیرفعال‌اند — نه اینکه فکر کند برنامه خراب است. -->
+    <Border DockPanel.Dock="Top" x:Name="ReadOnlyBanner" Visibility="Collapsed"
+            Background="#FFF4E5" BorderBrush="#E0A050" BorderThickness="0,0,0,1" Padding="10,5">
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Content="{loc:Tr Menu.Help.License}" Click="OnLicense"
+                Padding="10,2" Margin="0,0,10,0" />
+        <TextBlock x:Name="ReadOnlyText" Foreground="#8A4B00" TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
     <!-- نوار وضعیت، به‌همراه کنترل جابه‌جایی و زوم برای کار بدون ماوس -->
     <StatusBar DockPanel.Dock="Bottom">
       <StatusBarItem Content="{Binding StatusText}" />
@@ -125,6 +138,8 @@
       <StatusBarItem Content="{Binding CursorText}" />
       <Separator />
       <StatusBarItem Content="{Binding SizingSummary}" />
+      <Separator />
+      <StatusBarItem Content="{Binding LicenseText}" />
 
       <StatusBarItem HorizontalAlignment="Right">
         <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight">
@@ -190,6 +205,8 @@
             <TextBlock Text="{Binding AnchorText}" TextWrapping="Wrap"
                        Foreground="#444" Margin="0,0,0,8" />
 
+            <!-- بخش ویرایشی ترسیم دقیق؛ در حالت فقط‌خواندنی یکجا غیرفعال می‌شود. -->
+            <StackPanel x:Name="PreciseEditPanel">
             <Button Content="{loc:Tr Precise.Start}" Click="OnStartAtOrigin"
                     Padding="8,4" Margin="0,0,0,8" />
 
@@ -235,6 +252,7 @@
 
             <Button Content="{loc:Tr Precise.Add}" Click="OnAddPipe"
                     Padding="8,5" Margin="0,8,0,0" />
+            </StackPanel>
 
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
               <Button Content="{loc:Tr Precise.PrevNode}" Click="OnPreviousNode"

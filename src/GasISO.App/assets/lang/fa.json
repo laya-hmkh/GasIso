@@ -125,5 +125,6 @@
   "Dialog.ExportPdfTitle": "خروجی PDF",
   "Dialog.ExportImageTitle": "خروجی تصویر",
   "Dialog.OpenExported": "فایل خروجی باز شود؟",
-  "Dialog.IncompleteExport": "نقشه هنوز کامل نیست:\n{0}\n\nکادر عنوان ناقص خواهد بود (مثلاً L و متراژ کل صفر می‌مانند).\nبا این حال خروجی گرفته شود؟"
+  "Dialog.IncompleteExport": "نقشه هنوز کامل نیست:\n{0}\n\nکادر عنوان ناقص خواهد بود (مثلاً L و متراژ کل صفر می‌مانند).\nبا این حال خروجی گرفته شود؟",
+  "Menu.Help.License": "لایسنس و اشتراک…"
 }

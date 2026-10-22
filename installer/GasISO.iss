@@ -9,7 +9,7 @@
 
 #define AppName        "GasISO"
 #define AppNameFa      "GasISO — نقشه‌کشی ایزومتریک گاز"
-#define AppVersion     "1.5.0"
+#define AppVersion     "2.0.0"
 #define AppPublisher   "GasISO"
 #define AppExe         "GasISO.exe"
 #define SourceDir      "..\publish"

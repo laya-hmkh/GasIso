@@ -33,19 +33,24 @@ public partial class ProjectDialog : Window
     /// <summary>هنگام پرکردن برنامه‌ای کمبوی کنتور، رویدادش نباید کاری کند.</summary>
     private bool _syncingMeter;
 
-    /// <summary>وضعیت کاری قفل شماره؛ باز کردنش فقط با «تأیید» روی سند می‌نشیند.</summary>
-    private bool _drawingNumberLocked;
+    /// <summary>نقشه ثبت شده؟ آن‌وقت شماره و آدرس منجمدند.</summary>
+    private readonly bool _frozen;
 
     /// <param name="totalDemandM3H">
     /// مجموع ظرفیت مصرف‌کننده‌ها، از خود نقشه. برای نمایش زنده‌ی نوع کنتور لازم
     /// است: کاربر زیربنا را همین‌جا وارد می‌کند و باید بلافاصله ببیند کنتور چه
     /// می‌شود، نه اینکه تا خروجی PDF صبر کند.
     /// </param>
-    public ProjectDialog(ProjectMetadata meta, double totalDemandM3H = 0)
+    /// <param name="readOnlyReason">
+    /// اگر سند فقط‌خواندنی است، دلیلش. دیالوگ باز می‌شود تا مشخصات دیده شوند،
+    /// ولی «تأیید» غیرفعال است.
+    /// </param>
+    public ProjectDialog(ProjectMetadata meta, double totalDemandM3H = 0, string? readOnlyReason = null)
     {
         InitializeComponent();
         _meta = meta;
         _totalDemandM3H = totalDemandM3H;
+        _frozen = meta.Registration is not null;
 
         _ownerSignature = meta.OwnerSignature.Copy();
         _siteSketch = meta.SiteSketch.Copy();
@@ -92,9 +97,8 @@ public partial class ProjectDialog : Window
         LocationLinkBox.Text = _location.SourceUrl ?? "";
         ShowLocation();
 
-        // فیلد ۲۲ — شماره نقشه پس از خروجی PDF قفل است.
-        _drawingNumberLocked = meta.DrawingNumberLocked;
-        ShowDrawingNumberLock();
+        // فیلد ۲۲ و آدرس ملک — پس از ثبت منجمدند.
+        ShowLocks(readOnlyReason);
 
         // بند ۳ توضیحات و بند ۳ تعهدات — گزینه‌های تیک‌دار کادر عنوان.
         ShowServiceLineChoice();
@@ -110,49 +114,46 @@ public partial class ProjectDialog : Window
         HeatedBox.TextChanged += (_, _) => ShowMeterType();
     }
 
-    // ==================== قفل شماره نقشه ====================
-
-    /// <summary>نمایش وضعیت قفل: کادر فقط‌خواندنی، یادداشت هشدار، دکمه‌ی باز کردن.</summary>
-    private void ShowDrawingNumberLock()
-    {
-        DrawingNoBox.IsReadOnly = _drawingNumberLocked;
-        DrawingNoBox.Background = _drawingNumberLocked
-            ? System.Windows.Media.Brushes.WhiteSmoke
-            : System.Windows.Media.Brushes.White;
-
-        var shown = _drawingNumberLocked ? Visibility.Visible : Visibility.Collapsed;
-        UnlockDrawingNo.Visibility = shown;
-        DrawingNoLockNote.Visibility = shown;
-    }
+    // ==================== قفل‌ها ====================
 
     /// <summary>
-    /// باز کردن قفل شماره — فقط با تأیید صریح و پیام هشدار.
+    /// نشان دادن آنچه منجمد یا فقط‌خواندنی است.
     /// </summary>
     /// <remarks>
-    /// پیام عمداً می‌گوید <b>چه چیزی از قبل بیرون رفته</b>، نه فقط «مطمئنید؟».
-    /// کاربر باید بداند برگه‌ی چاپ‌شده و کد QR رویش شماره‌ی قدیمی را دارند،
-    /// وگرنه تأیید کردن بی‌معناست.
+    /// <b>شماره‌ی نقشه پس از ثبت به هیچ وجه قابل تغییر نیست</b> — تصمیم صریح
+    /// کارفرما. نگارش ۱٫۵ دکمه‌ی «تغییر شماره…» داشت که با یک پیام هشدار قفل را
+    /// باز می‌کرد؛ از ۲٫۰ آن دکمه حذف شده، چون شماره حالا بخشی از گواهی ثبتی است که
+    /// یک توکن پایش پرداخت شده. آدرس ملک هم به همین دلیل منجمد است.
     /// </remarks>
-    private void OnUnlockDrawingNumber(object sender, RoutedEventArgs e)
+    private void ShowLocks(string? readOnlyReason)
     {
-        var answer = MessageBox.Show(
-            "شماره‌ی نقشه پس از گرفتن خروجی PDF قفل شده است.\n\n" +
-            $"شماره‌ی فعلی: {_meta.DrawingNumber}\n\n" +
-            "اگر آن را عوض کنید، نقشه‌ی PDF که قبلاً گرفته‌اید و کد QR روی آن، " +
-            "همچنان شماره‌ی قدیمی را نشان می‌دهند و دیگر با این فایل نمی‌خوانند. " +
-            "پس از تغییر، باید دوباره خروجی بگیرید و نسخه‌ی قبلی را کنار بگذارید.\n\n" +
-            "شماره باز شود؟",
-            "تغییر شماره‌ی نقشه",
-            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        foreach (var box in new[] { DrawingNoBox, AddressBox })
+        {
+            box.IsReadOnly = _frozen;
+            box.Background = _frozen ? System.Windows.Media.Brushes.WhiteSmoke
+                                     : System.Windows.Media.Brushes.White;
+            box.ToolTip = _frozen ? "این نقشه ثبت شده و این فیلد قابل تغییر نیست." : null;
+        }
 
-        if (answer != MessageBoxResult.Yes) return;
+        OkButton.IsEnabled = readOnlyReason is null;
 
-        _drawingNumberLocked = false;
-        ShowDrawingNumberLock();
-        DrawingNoBox.Focus();
-        DrawingNoBox.SelectAll();
+        string? text = readOnlyReason
+            ?? (_meta.Registration is { } reg
+                ? $"این نقشه در {Licensing.LicenseService.Jalali(reg.RegisteredAtUtc)} ثبت شده است. " +
+                  "شماره‌ی نقشه، آدرس ملک و مهرهای مجری قابل تغییر نیستند."
+                : null);
 
-        Log.Information("Drawing number unlocked by the user (was {Number})", _meta.DrawingNumber);
+        LockBanner.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        if (text is null) return;
+
+        var color = readOnlyReason is null
+            ? System.Windows.Media.Color.FromRgb(0x2E, 0x74, 0xB5)
+            : System.Windows.Media.Color.FromRgb(0xB0, 0x3A, 0x2E);
+        LockBannerText.Text = text;
+        LockBannerText.Foreground = new System.Windows.Media.SolidColorBrush(color);
+        LockBanner.BorderBrush = new System.Windows.Media.SolidColorBrush(color);
+        LockBanner.Background = new System.Windows.Media.SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(0x14, color.R, color.G, color.B));
     }
 
     // ==================== گزینه‌های تیک‌دار ====================
@@ -364,13 +365,15 @@ public partial class ProjectDialog : Window
     private void OnOk(object sender, RoutedEventArgs e)
     {
         _meta.OwnerName = Trimmed(OwnerBox.Text);
-        _meta.OwnerAddress = Trimmed(AddressBox.Text);
+        // فیلدهای منجمد حتی اگر کادرشان به هر دلیلی عوض شده باشد نوشته نمی‌شوند —
+        // نگهبان دوم پشت IsReadOnly.
+        if (!_frozen) _meta.OwnerAddress = Trimmed(AddressBox.Text);
         _meta.OwnerPhone = Trimmed(OwnerPhoneBox.Text);
         _meta.FloorCount = ParseInt(FloorsBox.Text);
         _meta.UnitCount = ParseInt(UnitsBox.Text);
         _meta.HeatedAreaM2 = ParseDouble(HeatedBox.Text);
         _meta.TotalAreaM2 = ParseDouble(TotalBox.Text);
-        _meta.DrawingNumber = Trimmed(DrawingNoBox.Text);
+        if (!_frozen) _meta.DrawingNumber = Trimmed(DrawingNoBox.Text);
         _meta.BankReceiptNumber = Trimmed(ReceiptBox.Text);
         _meta.ApprovalDate = Trimmed(ApprovalDateBox.Text);
         _meta.ApproverName = Trimmed(ApproverBox.Text);

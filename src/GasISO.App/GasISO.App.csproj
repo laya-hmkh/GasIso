@@ -14,9 +14,9 @@
     <Product>GasISO</Product>
     <AssemblyTitle>GasISO — نقشه‌کشی ایزومتریک گاز</AssemblyTitle>
     <Description>نرم‌افزار ترسیم نقشه‌ی ایزومتریک لوله‌کشی گاز</Description>
-    <Version>1.5.0</Version>
-    <FileVersion>1.5.0.0</FileVersion>
-    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+    <Version>2.0.0</Version>
+    <FileVersion>2.0.0.0</FileVersion>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <Copyright>© 1405</Copyright>
     <NeutralLanguage>fa-IR</NeutralLanguage>
   </PropertyGroup>
@@ -34,6 +34,8 @@
     <!-- لاگ‌گیری ساخت‌یافته (NFR-10) -->
     <PackageReference Include="Serilog" Version="4.1.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+    <!-- خواندن سریال مادربرد و شناسه‌ی پردازنده برای قفل لایسنس به دستگاه -->
+    <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\GasISO.Domain\GasISO.Domain.csproj" />

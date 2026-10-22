@@ -93,6 +93,16 @@ public sealed class PipeTool : ITool
 
     public void OnMouseDown(ToolContext ctx, SKPoint cursor)
     {
+        // رابط کاربری در حالت فقط‌خواندنی این ابزار را غیرفعال می‌کند؛ این نگهبان
+        // برای وقتی است که لایسنس وسط کار منقضی شده و ابزار هنوز فعال است.
+        // پیش از ساختن هر گره‌ای سنجیده می‌شود، وگرنه لنگر به گره‌ای اشاره می‌کرد
+        // که هرگز وارد شبکه نشده.
+        if (!ctx.CanEdit())
+        {
+            ctx.SetStatus(ctx.ReadOnlyReason() ?? "نقشه فقط‌خواندنی است.");
+            return;
+        }
+
         // شروع زنجیره
         if (_anchor is null)
         {

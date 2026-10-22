@@ -125,5 +125,6 @@
   "Dialog.ExportPdfTitle": "Export PDF",
   "Dialog.ExportImageTitle": "Export Image",
   "Dialog.OpenExported": "Open the exported file?",
-  "Dialog.IncompleteExport": "The drawing is not complete:\n{0}\n\nThe title block will be incomplete (L and the total length stay zero).\nExport anyway?"
+  "Dialog.IncompleteExport": "The drawing is not complete:\n{0}\n\nThe title block will be incomplete (L and the total length stay zero).\nExport anyway?",
+  "Menu.Help.License": "License & subscription…"
 }
