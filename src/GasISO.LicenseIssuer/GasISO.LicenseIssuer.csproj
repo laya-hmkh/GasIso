@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    ابزار صدور لایسنس — فقط روی رایانه‌ی صاحب نرم‌افزار اجرا می‌شود.
+    هرگز همراه برنامه توزیع نمی‌شود و در نصب‌کننده نیست.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>gasiso-issuer</AssemblyName>
+    <RootNamespace>GasISO.LicenseIssuer</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GasISO.Domain\GasISO.Domain.csproj" />
+  </ItemGroup>
+</Project>
