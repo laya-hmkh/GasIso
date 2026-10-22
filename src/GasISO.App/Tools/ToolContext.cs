@@ -1,3 +1,4 @@
+using GasISO.App.Localization;
 using GasISO.App.Rendering;
 using GasISO.Domain.Commands;
 using GasISO.Domain.Model;
@@ -55,7 +56,7 @@ public sealed class ToolContext(
     {
         if (!CanEdit())
         {
-            SetStatus(ReadOnlyReason() ?? "نقشه فقط‌خواندنی است.");
+            SetStatus(ReadOnlyReason() ?? Loc.T("License.ReadOnly.Generic"));
             return false;
         }
 

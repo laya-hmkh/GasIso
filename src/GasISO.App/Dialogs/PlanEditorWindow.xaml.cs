@@ -1075,7 +1075,7 @@ public partial class PlanEditorWindow : Window, INotifyPropertyChanged
     private void OnClearAll(object sender, RoutedEventArgs e)
     {
         if (_plan.IsEmpty) return;
-        if (MessageBox.Show("کل پلان پاک شود؟", "GasISO",
+        if (Msg.Show("کل پلان پاک شود؟", "GasISO",
                 MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return;
 

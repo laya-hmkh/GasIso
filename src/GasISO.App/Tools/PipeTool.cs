@@ -99,7 +99,7 @@ public sealed class PipeTool : ITool
         // که هرگز وارد شبکه نشده.
         if (!ctx.CanEdit())
         {
-            ctx.SetStatus(ctx.ReadOnlyReason() ?? "نقشه فقط‌خواندنی است.");
+            ctx.SetStatus(ctx.ReadOnlyReason() ?? Loc.T("License.ReadOnly.Generic"));
             return;
         }
 

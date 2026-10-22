@@ -1,4 +1,5 @@
 using System.Globalization;
+using GasISO.App.Localization;
 using GasISO.Domain.Licensing;
 using GasISO.Domain.Model;
 using Serilog;
@@ -73,18 +74,26 @@ internal sealed class LicenseService
     /// دلیلِ لایسنس پیش از دلیلِ نقشه می‌آید: بدون لایسنس، هر نقشه‌ای فقط‌خواندنی
     /// است، و گفتن «این نقشه پیش از لایسنس ساخته شده» کاربر را گمراه می‌کرد.
     /// </remarks>
-    public string? ReadOnlyReason(ProjectMetadata meta)
+    /// <param name="localized">
+    /// متن به زبان جاری رابط (برای نوار پنجره‌ی اصلی و نوار وضعیت)؛ وگرنه فارسی،
+    /// برای دیالوگ‌ها که همیشه فارسی‌اند.
+    /// </param>
+    public string? ReadOnlyReason(ProjectMetadata meta, bool localized = false)
     {
         if (!LicenseAllowsEditing)
-            return "حالت نمایش — " + LicensePolicy.Describe(Status.State);
+            return localized
+                ? Loc.T("License.ViewMode", Loc.T("License.Describe." + Status.State))
+                : "حالت نمایش — " + LicensePolicy.Describe(Status.State);
 
         return Classify(meta) switch
         {
-            DrawingLicenseState.Legacy =>
-                "این نقشه پیش از فعال شدن لایسنس ساخته شده و فقط‌خواندنی است.",
-            DrawingLicenseState.Unverified =>
-                "ثبت این نقشه با لایسنس شما تأیید نمی‌شود — متعلق به شرکت دیگری است " +
-                "یا فایلش پس از ثبت دستکاری شده. فقط‌خواندنی است.",
+            DrawingLicenseState.Legacy => localized
+                ? Loc.T("License.ReadOnly.Legacy")
+                : "این نقشه پیش از فعال شدن لایسنس ساخته شده و فقط‌خواندنی است.",
+            DrawingLicenseState.Unverified => localized
+                ? Loc.T("License.ReadOnly.Unverified")
+                : "ثبت این نقشه با لایسنس شما تأیید نمی‌شود — متعلق به شرکت دیگری است " +
+                  "یا فایلش پس از ثبت دستکاری شده. فقط‌خواندنی است.",
             _ => null
         };
     }
@@ -161,30 +170,33 @@ internal sealed class LicenseService
         return _authority.CreateActivationRequest(customerName, companyCode, stamps, version, DateTime.UtcNow);
     }
 
-    /// <summary>یک سطر خلاصه برای نوار وضعیت.</summary>
+    /// <summary>یک سطر خلاصه برای نوار وضعیت، به زبان جاری رابط.</summary>
     public string StatusLine()
     {
         var s = Status;
         return s.State switch
         {
             LicenseState.Active =>
-                $"لایسنس: {s.Remaining} نقشه · {s.DaysLeft(DateTime.UtcNow)} روز",
+                Loc.T("License.Status.Active", s.Remaining, s.DaysLeft(DateTime.UtcNow)),
             LicenseState.QuotaExhausted =>
-                $"لایسنس: سهمیه تمام شد · {s.DaysLeft(DateTime.UtcNow)} روز",
-            LicenseState.Missing => "بدون لایسنس — حالت نمایش",
-            _ => "لایسنس: " + ShortName(s.State)
+                Loc.T("License.Status.QuotaExhausted", s.DaysLeft(DateTime.UtcNow)),
+            LicenseState.Missing => Loc.T("License.Status.Missing"),
+            _ => Loc.T("License.Status.Other", Loc.T("License.Short." + s.State))
         };
     }
 
-    private static string ShortName(LicenseState state) => state switch
+    /// <summary>
+    /// وضعیت نقشه‌ی ثبت‌شده برای نوار وضعیت — با درصد تغییر و سقفش، تا کاربر
+    /// پیش از رسیدن به خروجی ببیند به ۵۰٪ نزدیک می‌شود.
+    /// </summary>
+    public string? DrawingLine(ProjectMetadata meta, GasNetwork network)
     {
-        LicenseState.Expired => "منقضی",
-        LicenseState.NotYetValid => "هنوز شروع نشده",
-        LicenseState.WrongMachine => "مال دستگاه دیگر",
-        LicenseState.ClockTampered => "ساعت سیستم نادرست",
-        LicenseState.LedgerTampered => "اطلاعات آسیب‌دیده",
-        _ => state.ToString()
-    };
+        if (meta.Registration is not { } reg) return null;
+        string line = Loc.T("License.Registered", Bidi.Ltr(reg.DrawingNumber));
+        return Change(meta, network) is { } c
+            ? line + " · " + Loc.T("License.Change", c.Percent, (int)(ChangeMeter.Limit * 100))
+            : line;
+    }
 
     /// <summary>تاریخ شمسی برای نمایش.</summary>
     public static string Jalali(DateTime utc)

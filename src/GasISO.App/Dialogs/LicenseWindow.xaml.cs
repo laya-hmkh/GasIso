@@ -123,7 +123,7 @@ public partial class LicenseWindow : Window
     {
         if (string.IsNullOrWhiteSpace(NameBox.Text))
         {
-            MessageBox.Show("نام شرکت را بنویسید.", "درخواست فعال‌سازی",
+            Msg.Show("نام شرکت را بنویسید.", "درخواست فعال‌سازی",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             NameBox.Focus();
             return;
@@ -132,7 +132,7 @@ public partial class LicenseWindow : Window
         var request = _license.CreateRequest(NameBox.Text, CodeBox.Text, _contractor, _directory);
 
         if (request.Stamps.Count == 0 &&
-            MessageBox.Show(
+            Msg.Show(
                 "هیچ مهری همراه این درخواست نیست، پس لایسنس هیچ مهری نخواهد داشت و " +
                 "نمی‌توانید نقشه‌ای ثبت کنید.\n\nبا این حال درخواست ساخته شود؟",
                 "درخواست فعال‌سازی", MessageBoxButton.YesNo, MessageBoxImage.Warning,
@@ -141,7 +141,7 @@ public partial class LicenseWindow : Window
 
         if (request.Stamps.Count > License.MaxStamps)
         {
-            MessageBox.Show(
+            Msg.Show(
                 $"این درخواست {request.Stamps.Count} مهر دارد؛ سقف هر لایسنس {License.MaxStamps} مهر است.\n" +
                 "شرکت‌هایی را که دیگر لازم ندارید از دفترچه‌ی «مشخصات مجری» حذف کنید.",
                 "درخواست فعال‌سازی", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -164,13 +164,13 @@ public partial class LicenseWindow : Window
             File.WriteAllText(dialog.FileName, LicenseCodec.WriteRequest(request));
             Log.Information("Activation request written to {Path} ({Stamps} stamps)",
                             dialog.FileName, request.Stamps.Count);
-            MessageBox.Show(
+            Msg.Show(
                 "فایل درخواست ساخته شد. آن را برای پشتیبانی بفرستید:\n\n" + dialog.FileName,
                 "درخواست فعال‌سازی", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show($"ذخیره‌ی فایل ممکن نشد:\n{ex.Message}", "درخواست فعال‌سازی",
+            Msg.Show($"ذخیره‌ی فایل ممکن نشد:\n{ex.Message}", "درخواست فعال‌سازی",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -190,7 +190,7 @@ public partial class LicenseWindow : Window
             Installed = true;
             ShowStatus();
 
-            MessageBox.Show(
+            Msg.Show(
                 $"لایسنس نصب شد.\n\n{status.License!.CustomerName}\n" +
                 $"تا {LicenseService.Jalali(status.License.ValidUntilUtc)} · {status.Remaining} نقشه",
                 "لایسنس", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -198,11 +198,11 @@ public partial class LicenseWindow : Window
         catch (LicenseException ex)
         {
             Log.Warning(ex, "License import failed for {Path}", dialog.FileName);
-            MessageBox.Show(ex.Message, "نصب لایسنس", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Msg.Show(ex.Message, "نصب لایسنس", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show($"خواندن فایل ممکن نشد:\n{ex.Message}", "نصب لایسنس",
+            Msg.Show($"خواندن فایل ممکن نشد:\n{ex.Message}", "نصب لایسنس",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

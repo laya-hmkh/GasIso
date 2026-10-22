@@ -77,7 +77,7 @@ public partial class CrashDialog : Window
         try
         {
             Clipboard.SetText(_details);
-            MessageBox.Show("جزئیات در کلیپ‌بورد کپی شد.", "GasISO");
+            Msg.Show("جزئیات در کلیپ‌بورد کپی شد.", "GasISO");
         }
         catch (Exception ex)
         {

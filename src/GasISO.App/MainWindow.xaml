@@ -132,16 +132,18 @@
     </Border>
 
     <!-- نوار وضعیت، به‌همراه کنترل جابه‌جایی و زوم برای کار بدون ماوس -->
+    <!-- چیدمان از دو لبه: کنترل‌های جابه‌جایی و وضعیت لایسنس همیشه کامل دیده
+         می‌شوند؛ متن‌های بلند (پیام، خلاصه‌ی سایزبندی) کوتاه می‌شوند و متن کاملشان
+         در راهنمای شناور است. پیش‌تر همه پشت هم بودند و با اضافه شدن بخش لایسنس،
+         دکمه‌های جابه‌جایی از لبه‌ی پنجره بیرون می‌افتادند. -->
     <StatusBar DockPanel.Dock="Bottom">
-      <StatusBarItem Content="{Binding StatusText}" />
-      <Separator />
-      <StatusBarItem Content="{Binding CursorText}" />
-      <Separator />
-      <StatusBarItem Content="{Binding SizingSummary}" />
-      <Separator />
-      <StatusBarItem Content="{Binding LicenseText}" />
+      <StatusBar.ItemsPanel>
+        <ItemsPanelTemplate>
+          <DockPanel LastChildFill="True" />
+        </ItemsPanelTemplate>
+      </StatusBar.ItemsPanel>
 
-      <StatusBarItem HorizontalAlignment="Right">
+      <StatusBarItem DockPanel.Dock="Right">
         <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight">
           <TextBlock Text="{loc:Tr Pan.Title}" VerticalAlignment="Center"
                      Margin="0,0,6,0" Foreground="#666" />
@@ -161,6 +163,24 @@
           <Button Style="{StaticResource PanButton}" Content="&#x25A2;" Width="26"
                   Click="OnZoomExtents" ToolTip="{loc:Tr Pan.Fit}" />
         </StackPanel>
+      </StatusBarItem>
+      <Separator DockPanel.Dock="Right" />
+      <StatusBarItem DockPanel.Dock="Right" MaxWidth="460">
+        <TextBlock Text="{Binding LicenseText}" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding LicenseText}" />
+      </StatusBarItem>
+      <Separator DockPanel.Dock="Right" />
+
+      <StatusBarItem DockPanel.Dock="Left" MaxWidth="360">
+        <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding StatusText}" />
+      </StatusBarItem>
+      <Separator DockPanel.Dock="Left" />
+      <StatusBarItem DockPanel.Dock="Left" Content="{Binding CursorText}" />
+      <Separator DockPanel.Dock="Left" />
+      <StatusBarItem>
+        <TextBlock Text="{Binding SizingSummary}" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding SizingSummary}" />
       </StatusBarItem>
     </StatusBar>
 

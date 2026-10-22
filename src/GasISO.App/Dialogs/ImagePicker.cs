@@ -65,7 +65,7 @@ public sealed class ImagePicker : StackPanel
         var loaded = ImageLoader.Load(dialog.FileName, out var error);
         if (loaded is null)
         {
-            MessageBox.Show(error ?? "بارگذاری تصویر ناموفق بود.", "GasISO",
+            Msg.Show(error ?? "بارگذاری تصویر ناموفق بود.", "GasISO",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
