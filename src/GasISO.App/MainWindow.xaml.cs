@@ -797,6 +797,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             UpdatePipeSizeNote(pipe);
         }
 
+        if (node is null)
+        {
+            // بی‌گره، کادرها خالی می‌مانند — نه مقدار گره‌ی قبلی (حتی از نقشه‌ی قبلی)،
+            // که به نظر می‌رسید به چیزی روی بوم مربوط است.
+            NodeKindBox.SelectedIndex = -1;
+            ConsumerBox.SelectedIndex = -1;
+        }
+
         if (node is not null)
         {
             SelectByTag(NodeKindBox, node.Kind);
@@ -1118,6 +1126,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _ctx.Selection = HitResult.None;
         _ctx.Hover = HitResult.None;
         _tool.OnCancel(_ctx);
+        // نقطه‌ی شروع ترسیم دقیق هم مثل واگرد باید اعتبارسنجی شود: پس از «جدید» یا
+        // «باز کردن» به گره‌ای از نقشه‌ی قبلی اشاره می‌کرد و «افزودن لوله» لوله‌ای
+        // به گره‌ی بیرون از شبکه می‌ساخت — نقشه‌ی تازه بی‌علمک می‌ماند.
+        ValidatePreciseAnchor();
         ResizeNetwork();
         UpdateLicenseState();
         SyncSelectionToUi();

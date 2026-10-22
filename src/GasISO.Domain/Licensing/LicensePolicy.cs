@@ -113,7 +113,9 @@ public static class LicensePolicy
         LicenseState.Active => "لایسنس فعال است.",
         LicenseState.NotYetValid => "دوره‌ی این لایسنس هنوز شروع نشده است.",
         LicenseState.Expired => "مهلت لایسنس تمام شده است. برای تمدید با پشتیبانی تماس بگیرید.",
-        LicenseState.QuotaExhausted => "سهمیه‌ی نقشه‌ی این دوره تمام شده است.",
+        LicenseState.QuotaExhausted =>
+            "سهمیه‌ی نقشه‌ی این دوره تمام شده است. نقشه‌های ثبت‌شده هنوز ویرایش و چاپ " +
+            "می‌شوند؛ برای ثبت نقشه‌ی تازه، لایسنس را تمدید کنید.",
         LicenseState.WrongMachine =>
             "این لایسنس برای رایانه‌ی دیگری صادر شده است. " +
             "برای انتقال لایسنس با پشتیبانی تماس بگیرید.",

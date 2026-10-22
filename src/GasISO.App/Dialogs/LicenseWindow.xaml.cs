@@ -78,10 +78,16 @@ public partial class LicenseWindow : Window
         CustomerText.Text = license.CompanyCode is null
             ? license.CustomerName
             : $"{license.CustomerName}  (کد {license.CompanyCode})";
+
+        // لایسنسی که روی این رایانه به کار نمی‌آید (مال دستگاه دیگر، منقضی، دستکاری)
+        // نباید «۳۰ روز مانده» و «۳۰ باقی‌مانده» نشان دهد — کاربر فکر می‌کرد هنوز
+        // اعتبار دارد. بازه‌ی تاریخ می‌ماند، چون برای تماس با پشتیبانی به کار می‌آید.
+        bool usable = s.State is LicenseState.Active or LicenseState.QuotaExhausted;
         PeriodText.Text =
             $"{LicenseService.Jalali(license.ValidFromUtc)} تا {LicenseService.Jalali(license.ValidUntilUtc)}" +
-            $"  —  {s.DaysLeft(now)} روز مانده";
-        QuotaText.Text = $"{s.Used} از {s.Quota} مصرف شده · {s.Remaining} باقی‌مانده";
+            (usable ? $"  —  {s.DaysLeft(now)} روز مانده" : "");
+        QuotaText.Text = usable ? $"{s.Used} از {s.Quota} مصرف شده · {s.Remaining} باقی‌مانده" : "—";
+        QuotaBar.Visibility = usable ? Visibility.Visible : Visibility.Collapsed;
         QuotaBar.Value = s.Quota == 0 ? 0 : (double)s.Used / s.Quota;
         StampsText.Text =
             $"{license.Stamps.Count(x => x.Kind == StampKind.Company)} مهر شرکت، " +
