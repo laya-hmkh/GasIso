@@ -16,6 +16,21 @@ $project   = Join-Path $root 'src\GasISO.App\GasISO.App.csproj'
 $publish   = Join-Path $root 'publish'
 $script    = Join-Path $PSScriptRoot 'GasISO.iss'
 
+# ---------- ۰) نگهبان کلید لایسنس ----------
+# برنامه‌ای که با کلید توسعه ساخته شده، لایسنس‌هایی را می‌پذیرد که کلید خصوصی‌شان
+# دست برنامه‌نویس است — نه صاحب نرم‌افزار. چنین نصب‌کننده‌ای هرگز نباید ساخته شود.
+# تا وقتی کلید عمومی واقعیِ صاحب نرم‌افزار در ProductKey.cs ننشسته، اینجا متوقف می‌شویم.
+# برای ساختن آزمایشی با کلید توسعه:  build.ps1 -AllowDevelopmentKey
+$productKey = Join-Path $root 'src\GasISO.App\Licensing\ProductKey.cs'
+if ((Select-String -Path $productKey -Pattern 'DEVELOPMENT-KEY-DO-NOT-SHIP' -Quiet) -and
+    -not ($args -contains '-AllowDevelopmentKey')) {
+    Write-Host ''
+    Write-Host 'برنامه هنوز با کلید توسعه‌ی لایسنس ساخته می‌شود.' -ForegroundColor Red
+    Write-Host 'کلید عمومی صاحب نرم‌افزار را در ProductKey.cs بگذارید و نشان' -ForegroundColor Red
+    Write-Host 'DEVELOPMENT-KEY-DO-NOT-SHIP را بردارید. (راهنما: HANDOVER بخش ۱۱)' -ForegroundColor Red
+    throw 'نصب‌کننده با کلید توسعه ساخته نمی‌شود.'
+}
+
 # ---------- ۱) انتشار ----------
 Write-Host '--- انتشار نسخه‌ی خودشمول ---' -ForegroundColor Cyan
 

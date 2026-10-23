@@ -99,6 +99,7 @@
         <Separator />
         <MenuItem Header="{loc:Tr Menu.Help.Logs}" Click="OnOpenLogs" />
         <Separator />
+        <MenuItem Header="{loc:Tr Menu.Help.License}" Click="OnLicense" />
         <MenuItem Header="{loc:Tr Menu.Help.About}" Click="OnAbout" />
         <MenuItem x:Name="TestCrashItem" Header="{loc:Tr Menu.Help.TestCrash}"
                   Click="OnTestCrash" Visibility="Collapsed" />
@@ -118,15 +119,31 @@
       <ComboBox x:Name="ConsumerBox" Width="170" SelectionChanged="OnConsumerChanged" />
     </ToolBar>
 
-    <!-- نوار وضعیت، به‌همراه کنترل جابه‌جایی و زوم برای کار بدون ماوس -->
-    <StatusBar DockPanel.Dock="Bottom">
-      <StatusBarItem Content="{Binding StatusText}" />
-      <Separator />
-      <StatusBarItem Content="{Binding CursorText}" />
-      <Separator />
-      <StatusBarItem Content="{Binding SizingSummary}" />
+    <!-- حالت نمایش / فقط‌خواندنی. همیشه دیده می‌شود، چون کاربر باید بداند چرا
+         ابزار لوله و ترسیم دقیق غیرفعال‌اند — نه اینکه فکر کند برنامه خراب است. -->
+    <Border DockPanel.Dock="Top" x:Name="ReadOnlyBanner" Visibility="Collapsed"
+            Background="#FFF4E5" BorderBrush="#E0A050" BorderThickness="0,0,0,1" Padding="10,5">
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Content="{loc:Tr Menu.Help.License}" Click="OnLicense"
+                Padding="10,2" Margin="0,0,10,0" />
+        <TextBlock x:Name="ReadOnlyText" Foreground="#8A4B00" TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
 
-      <StatusBarItem HorizontalAlignment="Right">
+    <!-- نوار وضعیت، به‌همراه کنترل جابه‌جایی و زوم برای کار بدون ماوس -->
+    <!-- چیدمان از دو لبه: کنترل‌های جابه‌جایی و وضعیت لایسنس همیشه کامل دیده
+         می‌شوند؛ متن‌های بلند (پیام، خلاصه‌ی سایزبندی) کوتاه می‌شوند و متن کاملشان
+         در راهنمای شناور است. پیش‌تر همه پشت هم بودند و با اضافه شدن بخش لایسنس،
+         دکمه‌های جابه‌جایی از لبه‌ی پنجره بیرون می‌افتادند. -->
+    <StatusBar DockPanel.Dock="Bottom">
+      <StatusBar.ItemsPanel>
+        <ItemsPanelTemplate>
+          <DockPanel LastChildFill="True" />
+        </ItemsPanelTemplate>
+      </StatusBar.ItemsPanel>
+
+      <StatusBarItem DockPanel.Dock="Right">
         <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight">
           <TextBlock Text="{loc:Tr Pan.Title}" VerticalAlignment="Center"
                      Margin="0,0,6,0" Foreground="#666" />
@@ -146,6 +163,24 @@
           <Button Style="{StaticResource PanButton}" Content="&#x25A2;" Width="26"
                   Click="OnZoomExtents" ToolTip="{loc:Tr Pan.Fit}" />
         </StackPanel>
+      </StatusBarItem>
+      <Separator DockPanel.Dock="Right" />
+      <StatusBarItem DockPanel.Dock="Right" MaxWidth="460">
+        <TextBlock Text="{Binding LicenseText}" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding LicenseText}" />
+      </StatusBarItem>
+      <Separator DockPanel.Dock="Right" />
+
+      <StatusBarItem DockPanel.Dock="Left" MaxWidth="360">
+        <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding StatusText}" />
+      </StatusBarItem>
+      <Separator DockPanel.Dock="Left" />
+      <StatusBarItem DockPanel.Dock="Left" Content="{Binding CursorText}" />
+      <Separator DockPanel.Dock="Left" />
+      <StatusBarItem>
+        <TextBlock Text="{Binding SizingSummary}" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding SizingSummary}" />
       </StatusBarItem>
     </StatusBar>
 
@@ -190,6 +225,8 @@
             <TextBlock Text="{Binding AnchorText}" TextWrapping="Wrap"
                        Foreground="#444" Margin="0,0,0,8" />
 
+            <!-- بخش ویرایشی ترسیم دقیق؛ در حالت فقط‌خواندنی یکجا غیرفعال می‌شود. -->
+            <StackPanel x:Name="PreciseEditPanel">
             <Button Content="{loc:Tr Precise.Start}" Click="OnStartAtOrigin"
                     Padding="8,4" Margin="0,0,0,8" />
 
@@ -235,6 +272,7 @@
 
             <Button Content="{loc:Tr Precise.Add}" Click="OnAddPipe"
                     Padding="8,5" Margin="0,8,0,0" />
+            </StackPanel>
 
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
               <Button Content="{loc:Tr Precise.PrevNode}" Click="OnPreviousNode"

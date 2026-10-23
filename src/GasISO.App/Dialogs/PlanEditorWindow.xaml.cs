@@ -128,8 +128,13 @@ public partial class PlanEditorWindow : Window, INotifyPropertyChanged
     /// جای‌گذاری فعلی تصویر. روی <b>کپی</b> کار می‌شود تا «انصراف» جابه‌جایی و
     /// بزرگ‌نمایی تصویر را هم برگرداند، نه فقط خطوط را.
     /// </param>
+    /// <param name="readOnlyReason">
+    /// اگر سند فقط‌خواندنی است: پلان دیده و حتی روی کپی ویرایش می‌شود، ولی «تأیید»
+    /// غیرفعال است و چیزی به سند برنمی‌گردد.
+    /// </param>
     public PlanEditorWindow(BuildingPlan existing, PersianText text,
-                            EmbeddedImage? planImage = null, PlanBackdrop? backdrop = null)
+                            EmbeddedImage? planImage = null, PlanBackdrop? backdrop = null,
+                            string? readOnlyReason = null)
     {
         InitializeComponent();
         DataContext = this;
@@ -174,6 +179,13 @@ public partial class PlanEditorWindow : Window, INotifyPropertyChanged
         StatusText = "ابزار: دیوار — کلیک برای شروع و ادامه، Esc پایان زنجیره";
 
         // از این لحظه به بعد رویدادهای رابط واقعی‌اند، نه پس‌لرزه‌ی بارگذاری XAML.
+        if (readOnlyReason is not null)
+        {
+            OkButton.IsEnabled = false;
+            OkButton.ToolTip = readOnlyReason;
+            Title += " — فقط‌خواندنی";
+        }
+
         _loaded = true;
     }
 
@@ -1063,7 +1075,7 @@ public partial class PlanEditorWindow : Window, INotifyPropertyChanged
     private void OnClearAll(object sender, RoutedEventArgs e)
     {
         if (_plan.IsEmpty) return;
-        if (MessageBox.Show("کل پلان پاک شود؟", "GasISO",
+        if (Msg.Show("کل پلان پاک شود؟", "GasISO",
                 MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return;
 

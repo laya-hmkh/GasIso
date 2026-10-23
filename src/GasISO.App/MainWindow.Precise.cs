@@ -143,9 +143,15 @@ public partial class MainWindow
 
     private void AddPipeFromInput()
     {
-        // بدون نقطه‌ی شروع، اولین لوله از مبدأ ساخته می‌شود.
         if (_anchor is null)
         {
+            // روی نقشه‌ی خالی، اولین لوله از مبدأ ساخته می‌شود. روی نقشه‌ی پر، ساختن از
+            // مبدأ شاخه‌ای جدا افتاده می‌ساخت؛ پس از کاربر می‌خواهیم نقطه‌ی شروع را بگوید.
+            if (_network.Nodes.Count > 0)
+            {
+                StatusText = Loc.T("Precise.PickStart");
+                return;
+            }
             OnStartAtOrigin(this, new RoutedEventArgs());
             if (_anchor is null) return;
         }

@@ -29,13 +29,25 @@ public partial class ContractorDialog : Window
     private EmbeddedImage _stamp;
     private EmbeddedImage _unionStamp;
 
-    public ContractorDialog(ContractorInfo info, ContractorDirectory directory)
+    /// <param name="frozenSince">
+    /// اگر نقشه‌ی باز ثبت شده، زمان ثبتش. آن نقشه با مشخصات مجریِ همان لحظه چاپ
+    /// می‌شود و تغییرات این پنجره فقط به نقشه‌های تازه می‌رسد — کاربر باید بداند.
+    /// </param>
+    public ContractorDialog(ContractorInfo info, ContractorDirectory directory, DateTime? frozenSince = null)
     {
         InitializeComponent();
         _info = info;
         _directory = directory;
         _stamp = info.Stamp.Copy();
         _unionStamp = info.UnionStamp.Copy();
+
+        if (frozenSince is { } when)
+        {
+            FrozenNote.Visibility = Visibility.Visible;
+            FrozenNoteText.Text =
+                $"نقشه‌ی باز در {Licensing.LicenseService.Jalali(when)} ثبت شده و با مشخصات و مهرهای " +
+                "همان روز چاپ می‌شود. تغییرات این پنجره برای نقشه‌های تازه است.";
+        }
 
         ShowFields(info);
         RefreshImageSlots();
@@ -95,7 +107,7 @@ public partial class ContractorDialog : Window
     {
         if (CompanyPicker.SelectedItem is not ComboBoxItem { Tag: ContractorInfo picked }) return;
 
-        var answer = MessageBox.Show(
+        var answer = Msg.Show(
             $"شرکت «{Caption(picked)}» از دفترچه حذف شود؟",
             "حذف شرکت", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
@@ -142,7 +154,7 @@ public partial class ContractorDialog : Window
         // بدون کد، بازیابی ممکن نیست؛ ولی جلوی کاربر گرفته نمی‌شود — مشخصات
         // همین نقشه ثبت می‌شود، فقط وارد دفترچه نمی‌رود.
         if (!_directory.Save(Clone(_info)) && !string.IsNullOrWhiteSpace(_info.CompanyName))
-            MessageBox.Show(
+            Msg.Show(
                 "برای اینکه این شرکت در دفترچه ذخیره شود و بعداً با یک انتخاب برگردد، "
                 + "باید «کد شرکت» داشته باشد.\n\nمشخصات روی همین نقشه ثبت شد.",
                 "کد شرکت خالی است", MessageBoxButton.OK, MessageBoxImage.Information);

@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="مشخصات شرکت مجری"
-        Height="560" Width="560"
+        Width="560" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         FlowDirection="RightToLeft"
@@ -55,9 +55,16 @@
 
     <StackPanel Grid.Row="7" Grid.ColumnSpan="2" x:Name="ImageSlots" Margin="0,10,0,0" />
 
-    <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Foreground="#777"
-               TextWrapping="Wrap" Margin="0,10,0,0"
-               Text="شرکت‌ها با «کد شرکت» ذخیره می‌شوند؛ با انتخاب یک شرکت از فهرست بالا، همه‌ی مشخصاتش یکجا پر می‌شود. تصویرها داخل فایل نقشه ذخیره می‌شوند." />
+    <StackPanel Grid.Row="8" Grid.ColumnSpan="2">
+      <TextBlock Foreground="#777" TextWrapping="Wrap" Margin="0,10,0,0"
+                 Text="شرکت‌ها با «کد شرکت» ذخیره می‌شوند؛ با انتخاب یک شرکت از فهرست بالا، همه‌ی مشخصاتش یکجا پر می‌شود. هر نقشه هنگام ثبت، مشخصات و مهرهای همان لحظه را درون فایل خودش نگه می‌دارد." />
+      <!-- نقشه‌ی بازِ ثبت‌شده با برش منجمد مجری چاپ می‌شود. بدون این یادداشت،
+           کاربری که تلفن شرکت را عوض می‌کند نمی‌فهمد چرا برگه هنوز شماره‌ی قبلی را دارد. -->
+      <Border x:Name="FrozenNote" Visibility="Collapsed" Margin="0,10,0,0" Padding="10,6"
+              Background="#142E74B5" BorderBrush="#2E74B5" BorderThickness="1" CornerRadius="3">
+        <TextBlock x:Name="FrozenNoteText" Foreground="#2E74B5" TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
 
     <StackPanel Grid.Row="9" Grid.ColumnSpan="2" Orientation="Horizontal"
                 HorizontalAlignment="Left" Margin="0,14,0,0">

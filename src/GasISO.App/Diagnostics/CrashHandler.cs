@@ -67,7 +67,7 @@ public sealed class CrashHandler
         {
             // اگر خودِ پنجره‌ی خطا هم بالا نیامد، دست‌کم چیزی نشان بده.
             Log.Error(ex, "Crash dialog itself failed");
-            MessageBox.Show(
+            Msg.Show(
                 "خطای غیرمنتظره‌ای رخ داد و برنامه باید بسته شود.\n\n" + exception.Message,
                 "GasISO", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;

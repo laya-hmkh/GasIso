@@ -132,7 +132,7 @@
 
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
                 HorizontalAlignment="Left" Margin="14,8">
-      <Button Content="تأیید" Width="90" Padding="6" Click="OnOk" />
+      <Button x:Name="OkButton" Content="تأیید" Width="90" Padding="6" Click="OnOk" />
       <Button Content="انصراف" Width="90" Padding="6" Margin="8,0,0,0" IsCancel="True" />
     </StackPanel>
 

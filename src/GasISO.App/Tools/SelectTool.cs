@@ -47,6 +47,16 @@ public sealed class SelectTool : ITool
         _dragNode = null;
         _dragTag = null;
 
+        // در حالت فقط‌خواندنی فقط انتخاب ممکن است، نه کشیدن. کشیدن گره را پیش از
+        // ثبت فرمان «زنده» جابه‌جا می‌کند؛ اگر بعد دروازه‌ی ToolContext.Do فرمان را
+        // رد می‌کرد، گره همان‌جا جابه‌جاشده و بدون واگرد می‌ماند.
+        if (!ctx.CanEdit())
+        {
+            ctx.Selection = ctx.HitTester.Test(cursor, ctx.Viewport, ctx.Network);
+            ctx.Invalidate();
+            return;
+        }
+
         // برچسب بر گره اولویت دارد: روی نقشه‌ی شلوغ برچسب بیرون گره است و اگر
         // گره اول گرفته شود، برچسب عملاً قابل جابه‌جایی نمی‌ماند.
         _dragTag = TagUnder(ctx, cursor);

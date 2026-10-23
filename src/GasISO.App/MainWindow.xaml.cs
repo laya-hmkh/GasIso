@@ -8,10 +8,13 @@ using System.Windows.Threading;
 using GasISO.App.Diagnostics;
 using GasISO.App.Dialogs;
 using GasISO.App.Export;
+using GasISO.App.Licensing;
 using GasISO.App.Localization;
 using GasISO.App.Rendering;
 using GasISO.App.Tools;
 using GasISO.Domain.Commands;
+using GasISO.Domain.Licensing;
+using LicenseException = GasISO.Domain.Licensing.LicenseException;
 using GasISO.Domain.Model;
 using GasISO.Domain.Persistence;
 using GasISO.Domain.Sizing;
@@ -49,6 +52,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly ContractorDirectory _contractorDirectory;
     private readonly PersianText _persian = new();
     private readonly SheetExporter _exporter;
+
+    /// <summary>لایسنس — تنها مرجع «قابل ویرایش است؟» و «خروجی مجاز است؟».</summary>
+    private readonly LicenseService _license;
+
+    /// <summary>
+    /// دلیل فقط‌خواندنی بودن سند جاری، یا <c>null</c> اگر قابل ویرایش است. فارسی —
+    /// برای دیالوگ‌ها، که همیشه فارسی‌اند.
+    /// </summary>
+    private string? _readOnlyReason;
+
+    /// <summary>همان دلیل به زبان جاری رابط — برای نوار بالای بوم و نوار وضعیت.</summary>
+    private string? _readOnlyBanner;
 
     /// <summary>مشخصات مجری در تنظیمات کاربر ذخیره می‌شود، نه در فایل نقشه.</summary>
     private static string ContractorPath => Path.Combine(
@@ -111,6 +126,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// <summary>آخرین L محاسبه‌شده — مبنای اعتبارسنجی سایز دستی.</summary>
     private double _lastLengthM;
 
+    /// <summary>
+    /// اخطارهای آخرین سایزبندی (شاخه‌ی جدا، حلقه، لوله‌ی پربار، …) — همان‌هایی که
+    /// نوار وضعیت می‌گوید، برای پرسیدن دوباره پیش از خروجی.
+    /// </summary>
+    private List<string> _sizingWarnings = [];
+
     /// <summary>هنگام پرکردن برنامه‌ای کنترل‌ها، رویداد تغییر نباید فرمان بسازد.</summary>
     private bool _syncingUi;
 
@@ -130,11 +151,18 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _contractorDirectory = ContractorDirectory.Load(ContractorDirectoryPath);
         _exporter = new SheetExporter(new SheetRenderer(_persian));
 
+        _license = new LicenseService();
+        // سند خالیِ آغازین زیر لایسنس ساخته شده — وگرنه «پیش از لایسنس» شمرده
+        // و فقط‌خواندنی باز می‌شد.
+        _metadata.CreatedUnderCustomer = _license.Status.License?.CustomerId;
+
         _ctx = new ToolContext(_network, _renderer, _history, new HitTester(_renderer))
         {
             Invalidate = () => Canvas.InvalidateVisual(),
             SetStatus = s => StatusText = s,
-            Resize = ResizeNetwork
+            Resize = ResizeNetwork,
+            CanEdit = () => _readOnlyReason is null,
+            ReadOnlyReason = () => _readOnlyBanner
         };
 
         // پس از آماده شدن _ctx و داده‌ها، تا ApplyLanguage به چیز نساخته دست نزند.
@@ -142,11 +170,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Loc.Current.PropertyChanged += (_, _) => ApplyLanguage();
 
         SetTool(_selectTool);
+        UpdateLicenseState();
 
         _history.Changed += (_, _) =>
         {
             CommandManager.InvalidateRequerySuggested();
             UpdateTitle();
+            UpdateLicenseText();   // درصد تغییر نقشه‌ی ثبت‌شده، زنده
             Canvas.InvalidateVisual();
         };
 
@@ -206,11 +236,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void OnFirstShown()
     {
         if (Application.Current is App { StartupFile: { } path })
-        {
             LoadFile(path);
-            return;
-        }
-        OfferRecovery();
+        else
+            OfferRecovery();
+
+        // پس از باز شدن فایل یا بازیابی، تا کاربر اول کارش را ببیند. بدون لایسنس
+        // فعال، برنامه در حالت نمایش است و باید بداند چرا و چه باید بکند.
+        if (!_license.LicenseAllowsEditing) ShowLicenseWindow();
     }
 
     /// <summary>بارگذاری یک نقشه از مسیر داده‌شده.</summary>
@@ -227,7 +259,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch (GisoFileException ex)
         {
             Log.Warning(ex, "Command-line open failed for {Path}", path);
-            MessageBox.Show(ex.Message, "باز کردن نقشه",
+            Msg.Show(ex.Message, "باز کردن نقشه",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -241,7 +273,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!_recovery.TryPeek(out var info)) return;
 
         var when = info.SavedAtUtc.ToLocalTime();
-        var answer = MessageBox.Show(
+        var answer = Msg.Show(
             $"به‌نظر می‌رسد برنامه بار قبل درست بسته نشده است.\n\n" +
             $"نقشه: {info.DisplayName}\n" +
             $"آخرین ذخیره‌ی خودکار: {when:yyyy/MM/dd HH:mm}\n\n" +
@@ -269,7 +301,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         catch (GisoFileException ex)
         {
-            MessageBox.Show($"بازیابی ناموفق بود.\n{ex.Message}", "GasISO",
+            Msg.Show($"بازیابی ناموفق بود.\n{ex.Message}", "GasISO",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             _recovery.Clear();
         }
@@ -290,9 +322,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         UpdateTitle();
         SetAnchor(_anchor);
         SetDirectionLabel();
-        if (_tool is not null) ToolHint = Loc.T(_tool.HintKey);
+        if (_tool is not null)
+        {
+            ToolHint = Loc.T(_tool.HintKey);
+            // پیام گذرای نوار وضعیت هم به زبان تازه، وگرنه «ابزار: انتخاب» در رابط انگلیسی می‌ماند.
+            StatusText = Loc.T("Status.Tool", Loc.T(_tool.NameKey));
+        }
         ResizeNetwork();
         SyncSelectionToUi();
+        UpdateLicenseState();
     }
 
     // ==================== داده‌های مرجع ====================
@@ -312,7 +350,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch (Exception ex)
         {
             Log.Fatal(ex, "Reference data failed to load from {Dir}", dataDir);
-            MessageBox.Show($"بارگذاری داده‌های مرجع ناموفق بود.\n{ex.Message}",
+            Msg.Show($"بارگذاری داده‌های مرجع ناموفق بود.\n{ex.Message}",
                 "GasISO", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -396,17 +434,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             // سرگردانی می‌فرستد که وجود ندارد. علت واقعی باید اول گفته شود.
             int inlets = _network.ServiceInletCount;
 
-            SizingSummary = Loc.T("Status.Sizing", $"{result.LongestRunM:0.##}")
-                          + (result.HasMeter ? "" : "  ·  " + Loc.T("Status.NoMeterWarning"))
-                          + (inlets <= 1 ? "" : "  ·  " + Loc.T("Status.MultipleInlets", $"{inlets}"))
-                          + (orphans == 0 ? "" : "  ·  " + Loc.T("Status.DisconnectedNodes", $"{orphans}"))
-                          + (result.CyclePipeCount == 0 ? ""
-                             : "  ·  " + Loc.T("Status.NetworkHasCycle", $"{result.CyclePipeCount}"))
-                          // لوله‌ی پربار بی‌سایز مانده و خط‌چین خاکستری کشیده می‌شود؛
-                          // بدون این جمله، کاربر فقط یک خط بی‌رنگ می‌بیند و علتش را نمی‌داند.
-                          + (result.OverloadedPipeCount == 0 ? ""
-                             : "  ·  " + Loc.T("Status.OverloadedPipes",
-                                               $"{result.OverloadedPipeCount}"));
+            var warnings = new List<string>();
+            if (!result.HasMeter) warnings.Add(Loc.T("Status.NoMeterWarning"));
+            if (inlets > 1) warnings.Add(Loc.T("Status.MultipleInlets", $"{inlets}"));
+            if (orphans > 0) warnings.Add(Loc.T("Status.DisconnectedNodes", $"{orphans}"));
+            if (result.CyclePipeCount > 0)
+                warnings.Add(Loc.T("Status.NetworkHasCycle", $"{result.CyclePipeCount}"));
+            // لوله‌ی پربار بی‌سایز مانده و خط‌چین خاکستری کشیده می‌شود؛
+            // بدون این جمله، کاربر فقط یک خط بی‌رنگ می‌بیند و علتش را نمی‌داند.
+            if (result.OverloadedPipeCount > 0)
+                warnings.Add(Loc.T("Status.OverloadedPipes", $"{result.OverloadedPipeCount}"));
+
+            _sizingWarnings = warnings;
+            SizingSummary = string.Join("  ·  ",
+                warnings.Prepend(Loc.T("Status.Sizing", $"{result.LongestRunM:0.##}")));
         }
         catch (SizingException ex)
         {
@@ -430,6 +471,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             pipe.CumulativeDemand = 0;
         }
         _lastLengthM = 0;
+        _sizingWarnings = [reason];
         SizingSummary = reason;
     }
 
@@ -735,17 +777,32 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var node = _ctx.Selection.Node;
         var pipe = _ctx.Selection.Pipe;
 
+        // گره‌ی انتخاب‌شده نقطه‌ی شروع ترسیم دقیق هم می‌شود. پیش‌تر این دو جدا بودند:
+        // کاربر گره را انتخاب می‌کرد، «افزودن لوله» می‌زد و لوله از مبدأ ساخته می‌شد —
+        // شاخه‌ای جدا افتاده که سایزبندی را خراب می‌کرد.
+        if (node is not null && node != _anchor && _network.Nodes.Contains(node))
+            SetAnchor(node);
+
         // پرکردن برنامه‌ای کنترل‌ها نباید رویداد تغییر را به فرمان تبدیل کند.
         _syncingUi = true;
 
-        NodeKindBox.IsEnabled = node is not null;
-        ConsumerBox.IsEnabled = node is not null;
+        NodeKindBox.IsEnabled = node is not null && _readOnlyReason is null;
+        ConsumerBox.IsEnabled = node is not null && _readOnlyReason is null;
+        PipeSizeBox.IsEnabled = _readOnlyReason is null;
         PipeSizePanel.Visibility = pipe is not null ? Visibility.Visible : Visibility.Collapsed;
 
         if (pipe is not null)
         {
             SelectByTag(PipeSizeBox, pipe.OverrideSize);
             UpdatePipeSizeNote(pipe);
+        }
+
+        if (node is null)
+        {
+            // بی‌گره، کادرها خالی می‌مانند — نه مقدار گره‌ی قبلی (حتی از نقشه‌ی قبلی)،
+            // که به نظر می‌رسید به چیزی روی بوم مربوط است.
+            NodeKindBox.SelectedIndex = -1;
+            ConsumerBox.SelectedIndex = -1;
         }
 
         if (node is not null)
@@ -886,8 +943,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         Canvas.InvalidateVisual();
     }
 
-    private void OnCanUndo(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _history.CanUndo;
-    private void OnCanRedo(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _history.CanRedo;
+    // در حالت فقط‌خواندنی واگرد هم بسته است: اگر لایسنس وسط کار منقضی شود، پشته
+    // هنوز فرمان دارد و واگرد بی‌دروازه سند را عوض می‌کرد.
+    private void OnCanUndo(object sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = _history.CanUndo && _readOnlyReason is null;
+    private void OnCanRedo(object sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = _history.CanRedo && _readOnlyReason is null;
 
     // ==================== فایل ====================
 
@@ -896,7 +957,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!ConfirmDiscardChanges()) return;
 
         _network.Clear();
-        _metadata = new ProjectMetadata();
+        _metadata = new ProjectMetadata { CreatedUnderCustomer = _license.Status.License?.CustomerId };
         _plan = new BuildingPlan();
         _currentPath = null;
         ResetAfterLoad();
@@ -929,7 +990,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch (GisoFileException ex)
         {
             Log.Warning(ex, "Open failed for {Path}", dialog.FileName);
-            MessageBox.Show(ex.Message, "باز کردن نقشه",
+            Msg.Show(ex.Message, "باز کردن نقشه",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -977,7 +1038,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         catch (GisoFileException ex)
         {
-            MessageBox.Show(ex.Message, "ذخیره‌ی نقشه",
+            Msg.Show(ex.Message, "ذخیره‌ی نقشه",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
@@ -1049,7 +1110,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         foreach (var warning in document.Warnings)
             Log.Warning("Load warning: {Warning}", warning);
 
-        MessageBox.Show(
+        Msg.Show(
             string.Join("\n\n", document.Warnings),
             "باز کردن نقشه", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
@@ -1065,7 +1126,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _ctx.Selection = HitResult.None;
         _ctx.Hover = HitResult.None;
         _tool.OnCancel(_ctx);
+        // نقطه‌ی شروع ترسیم دقیق هم مثل واگرد باید اعتبارسنجی شود: پس از «جدید» یا
+        // «باز کردن» به گره‌ای از نقشه‌ی قبلی اشاره می‌کرد و «افزودن لوله» لوله‌ای
+        // به گره‌ی بیرون از شبکه می‌ساخت — نقشه‌ی تازه بی‌علمک می‌ماند.
+        ValidatePreciseAnchor();
         ResizeNetwork();
+        UpdateLicenseState();
         SyncSelectionToUi();
         UpdateTitle();
     }
@@ -1090,7 +1156,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (!IsDirty) return true;
 
-        var answer = MessageBox.Show(
+        var answer = Msg.Show(
             Loc.T("Confirm.DiscardChanges"),
             "GasISO", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
 
@@ -1130,7 +1196,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnContractorForm(object sender, RoutedEventArgs e)
     {
-        var dialog = new ContractorDialog(_contractor, _contractorDirectory) { Owner = this };
+        var dialog = new ContractorDialog(_contractor, _contractorDirectory,
+                                          frozenSince: _metadata.Registration?.RegisteredAtUtc) { Owner = this };
         bool confirmed = dialog.ShowDialog() == true;
 
         // دفترچه در هر حال نوشته می‌شود: «حذف شرکت» تأیید جداگانه‌ی خودش را
@@ -1141,7 +1208,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!confirmed) return;
 
         _contractor.Save(ContractorPath);
-        StatusText = Loc.T("Status.ContractorSaved");
+        // نقشه‌ی ثبت‌شده با برش منجمد مجری چاپ می‌شود، نه با این تغییرات.
+        StatusText = Loc.T(_metadata.Contractor is null ? "Status.ContractorSaved" : "Status.ContractorSavedFrozen");
     }
 
     /// <summary>
@@ -1172,7 +1240,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // مسیر لوله را رویش روگرفت کند؛ جای‌گذاری‌اش هم برمی‌گردد تا دفعه‌ی
         // بعد تصویر سر جای خودش باشد، وگرنه ادامه‌ی کار ممکن نیست.
         var editor = new PlanEditorWindow(
-            _plan, _persian, _metadata.PlanImage, _metadata.PlanBackdrop) { Owner = this };
+            _plan, _persian, _metadata.PlanImage, _metadata.PlanBackdrop, _readOnlyReason) { Owner = this };
         if (editor.ShowDialog() != true) return;
 
         _plan = editor.Result;
@@ -1191,7 +1259,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ResizeNetwork();
         var suggested = FittingEstimator.Estimate(_network);
 
-        var dialog = new FittingsDialog(_metadata.Fittings, suggested) { Owner = this };
+        var dialog = new FittingsDialog(_metadata.Fittings, suggested, _readOnlyReason) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         MarkMetadataChanged();
@@ -1205,7 +1273,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ResizeNetwork();
         double demand = DrawingSummary.Build(_network, _metadata).TotalDemand;
 
-        var dialog = new ProjectDialog(_metadata, demand) { Owner = this };
+        var dialog = new ProjectDialog(_metadata, demand, _readOnlyReason) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         // اطلاعات پروژه بخشی از سند است، پس تغییرش سند را ذخیره‌نشده می‌کند.
@@ -1236,106 +1304,288 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// نداشت جز اینکه فایل ساخته‌شده را دور بیندازد.
     /// </remarks>
     /// <returns>درست اگر باید ادامه داد.</returns>
-    private bool EnsureExportable(DrawingSummary summary)
+    /// <param name="registers">
+    /// این خروجی نقشه را ثبت می‌کند؟ آن‌وقت اشکال‌ها گران‌اند: یک نقشه از سهمیه
+    /// می‌رود و شماره قفل می‌شود. پیش از لایسنس، شبکه‌ای که همه‌ی شاخه‌هایش از
+    /// علمک جدا افتاده بود «کامل» شمرده و بی‌پرسش ثبت می‌شد — فقط وجود علمک و
+    /// لوله و مصرف‌کننده سنجیده می‌شد، نه اخطارهای سایزبندی.
+    /// </param>
+    private bool EnsureExportable(DrawingSummary summary, bool registers)
     {
-        if (summary.IsComplete) return true;
+        string? question = !summary.IsComplete
+            ? Loc.T("Dialog.IncompleteExport", summary.IncompleteReason)
+            : _sizingWarnings.Count > 0
+                ? Loc.T("Dialog.ExportWarnings", "• " + string.Join("\n• ", _sizingWarnings))
+                : null;
+        if (question is null) return true;
 
-        return MessageBox.Show(
-            Loc.T("Dialog.IncompleteExport", summary.IncompleteReason),
-            "GasISO", MessageBoxButton.YesNo, MessageBoxImage.Warning)
+        if (registers) question += "\n\n" + Loc.T("Dialog.ExportRegisters");
+
+        return Msg.Show(question, "GasISO", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                        registers ? MessageBoxResult.No : MessageBoxResult.Yes)
             == MessageBoxResult.Yes;
     }
 
-    private void OnExportPdfCommand(object sender, ExecutedRoutedEventArgs e) => ExportPdf();
-    private void OnExportPdf(object sender, RoutedEventArgs e) => ExportPdf();
+    private void OnExportPdfCommand(object sender, ExecutedRoutedEventArgs e) => Export(pdf: true);
+    private void OnExportPdf(object sender, RoutedEventArgs e) => Export(pdf: true);
+    private void OnExportImage(object sender, RoutedEventArgs e) => Export(pdf: false);
 
-    private void ExportPdf()
+    /// <summary>
+    /// خروجی PDF یا تصویر — <b>یک مسیر، یک دروازه‌ی لایسنس</b>.
+    /// </summary>
+    /// <remarks>
+    /// تا ۱٫۵ دو متد تقریباً یکسان بود و فقط مسیر PDF شماره را قفل می‌کرد؛ یعنی
+    /// خروجی تصویر یک در پشتی بود. با لایسنس، آن در پشتی یعنی برگه‌ی بی‌توکن، پس
+    /// هر دو از همین‌جا می‌گذرند.
+    /// <para>
+    /// <b>ترتیب گام‌ها عمدی است:</b> اول چیزهایی که هزینه‌ای ندارند (ناقص بودن
+    /// نقشه، کمبودهای ثبت، انتخاب مسیر فایل) و آخر از همه ثبت — تا اگر کاربر وسط
+    /// کار پشیمان شد، توکنی نسوخته باشد.
+    /// </para>
+    /// </remarks>
+    private void Export(bool pdf)
     {
         var summary = BuildSummary();
-        if (!EnsureExportable(summary)) return;
+
+        var decision = _license.DecideExport(_metadata, _network);
+        UpdateLicenseState();
+
+        switch (decision.Verdict)
+        {
+            case ExportVerdict.Blocked:
+                Msg.Show(decision.Reason, "خروجی", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+
+            case ExportVerdict.RequiresNewRegistration:
+                BeginNewRegistration(decision);
+                return;
+        }
+
+        bool registers = decision.Verdict == ExportVerdict.RequiresRegistration;
+        if (!EnsureExportable(summary, registers)) return;
+        if (registers && !PrepareRegistration()) return;
 
         var dialog = new SaveFileDialog
         {
-            Filter = SheetExporter.PdfFilter,
-            DefaultExt = ".pdf",
+            Filter = pdf ? SheetExporter.PdfFilter : SheetExporter.JpgFilter,
+            DefaultExt = pdf ? ".pdf" : ".jpg",
             AddExtension = true,
             InitialDirectory = DefaultFolder,
-            Title = Loc.T("Dialog.ExportPdfTitle"),
-            FileName = SuggestExportName(".pdf")
+            Title = Loc.T(pdf ? "Dialog.ExportPdfTitle" : "Dialog.ExportImageTitle"),
+            FileName = SuggestExportName(pdf ? ".pdf" : ".jpg")
         };
         if (dialog.ShowDialog(this) != true) return;
 
+        if (decision.Verdict == ExportVerdict.RequiresRegistration && !CompleteRegistration()) return;
+
+        // نقشه‌ی ثبت‌شده با مشخصات منجمد مجری چاپ می‌شود، نه تنظیمات امروز.
+        var contractor = _metadata.Contractor ?? _contractor;
+
         try
         {
-            _exporter.ExportPdf(dialog.FileName, _network, summary, _metadata, _contractor,
-                                _plan, _engine?.Table);
-            Log.Information("Exported PDF {Path}", dialog.FileName);
-            StatusText = Loc.T("Status.ExportedPdf", Path.GetFileName(dialog.FileName));
+            if (pdf)
+                _exporter.ExportPdf(dialog.FileName, _network, summary, _metadata, contractor,
+                                    _plan, _engine?.Table);
+            else
+                _exporter.ExportImage(dialog.FileName, _network, summary, _metadata, contractor,
+                                      _plan, _engine?.Table);
 
-            LockDrawingNumber();
+            Log.Information("Exported {Kind} {Path} (drawing {Number}, change {Change}%)",
+                            pdf ? "PDF" : "image", dialog.FileName, _metadata.DrawingNumber,
+                            decision.Change?.Percent ?? 0);
+            StatusText = Loc.T(pdf ? "Status.ExportedPdf" : "Status.ExportedImage",
+                               Path.GetFileName(dialog.FileName));
             OfferToOpen(dialog.FileName);
         }
         catch (ExportException ex)
         {
-            Log.Error(ex, "PDF export failed");
-            MessageBox.Show(ex.Message, "خروجی PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Log.Error(ex, "Export failed");
+            Msg.Show(ex.Message, pdf ? "خروجی PDF" : "خروجی تصویر",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
-    private void OnExportImage(object sender, RoutedEventArgs e)
+    // ==================== ثبت نقشه ====================
+
+    /// <summary>
+    /// پیش‌شرط‌های ثبت، پیش از هر پنجره‌ی دیگری.
+    /// </summary>
+    /// <remarks>
+    /// <b>نقشه باید پیش از ثبت روی دیسک باشد.</b> ثبت یک توکن مصرف می‌کند و گواهی‌اش
+    /// داخل فایل نقشه می‌نشیند. اگر نقشه‌ی بی‌نام ثبت می‌شد و کاربر بعد ذخیره نمی‌کرد،
+    /// توکن رفته بود و گواهی‌اش هیچ‌جا نبود.
+    /// </remarks>
+    private bool PrepareRegistration()
     {
-        var summary = BuildSummary();
-        if (!EnsureExportable(summary)) return;
-
-        var dialog = new SaveFileDialog
+        if (_currentPath is null)
         {
-            Filter = SheetExporter.JpgFilter,
-            DefaultExt = ".jpg",
-            AddExtension = true,
-            InitialDirectory = DefaultFolder,
-            Title = Loc.T("Dialog.ExportImageTitle"),
-            FileName = SuggestExportName(".jpg")
-        };
-        if (dialog.ShowDialog(this) != true) return;
-
-        try
-        {
-            _exporter.ExportImage(dialog.FileName, _network, summary, _metadata, _contractor,
-                                  _plan, _engine?.Table);
-            Log.Information("Exported image {Path}", dialog.FileName);
-            StatusText = Loc.T("Status.ExportedImage", Path.GetFileName(dialog.FileName));
-            OfferToOpen(dialog.FileName);
+            Msg.Show(
+                "این اولین خروجی این نقشه است و نقشه باید ثبت شود.\n" +
+                "پیش از ثبت، نقشه را ذخیره کنید.",
+                "ثبت نقشه", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (!Save(asNew: true)) return false;
         }
-        catch (ExportException ex)
-        {
-            Log.Error(ex, "Image export failed");
-            MessageBox.Show(ex.Message, "خروجی تصویر", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+
+        var problems = _license.RegistrationProblems(_metadata, _contractor, _network);
+        if (problems.Count == 0) return true;
+
+        Msg.Show(
+            "این نقشه هنوز آماده‌ی ثبت نیست:\n\n• " + string.Join("\n• ", problems) +
+            "\n\nشماره‌ی نقشه و آدرس ملک در «مشخصات ‹ مشخصات پروژه» و مهرها در " +
+            "«مشخصات ‹ مشخصات مجری» وارد می‌شوند.",
+            "ثبت نقشه", MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
     }
 
     /// <summary>
-    /// قفل کردن شماره‌ی نقشه پس از گرفتن خروجی PDF.
+    /// تأیید کاربر، مصرف توکن، منجمد کردن مشخصات مجری و ذخیره‌ی فوری فایل.
     /// </summary>
-    /// <remarks>
-    /// از این لحظه نسخه‌ی کاغذی بیرون رفته و کد QR رویش همین شماره را حمل
-    /// می‌کند؛ عوض شدن بعدی‌اش یعنی فایل و برگه‌ی تحویل‌شده یکی نیستند.
-    /// کاربر می‌تواند با تأیید صریح در «مشخصات ← پروژه» بازش کند.
-    /// <para>
-    /// نقشه‌ی بی‌شماره قفل نمی‌شود: چیزی برای محافظت نیست و قفل کردنِ کادر
-    /// خالی فقط کاربر را گیر می‌انداخت.
-    /// </para>
-    /// </remarks>
-    private void LockDrawingNumber()
+    private bool CompleteRegistration()
     {
-        if (string.IsNullOrWhiteSpace(_metadata.DrawingNumber)) return;
-        if (_metadata.DrawingNumberLocked) return;
+        var status = _license.Status;
+        var confirm = new RegisterDialog(_metadata, _contractor, status.Remaining, status.Quota) { Owner = this };
+        if (confirm.ShowDialog() != true) return false;
 
-        _metadata.DrawingNumberLocked = true;
+        DrawingRegistration registration;
+        try
+        {
+            registration = _license.Register(_metadata, _contractor, _network);
+        }
+        catch (LicenseException ex)
+        {
+            Log.Warning(ex, "Registration failed");
+            Msg.Show(ex.Message, "ثبت نقشه", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        // سند با گواهی هم‌شکل می‌شود (فاصله‌های اضافه‌ی شماره و آدرس برداشته
+        // می‌شوند) تا سنجش هویت در باز کردن بعدی دقیقاً همان را ببیند.
+        _metadata.Registration = registration;
+        _metadata.DrawingNumber = registration.DrawingNumber;
+        _metadata.OwnerAddress = registration.OwnerAddress;
+        _metadata.Contractor = _contractor.Snapshot();
         MarkMetadataChanged();
 
-        Log.Information("Drawing number {Number} locked after PDF export",
-                        _metadata.DrawingNumber);
-        StatusText = Loc.T("Status.DrawingNumberLocked", _metadata.DrawingNumber!);
+        // فوری روی دیسک — توکن مصرف شده و گواهی‌اش نباید فقط در حافظه بماند.
+        if (!Save(asNew: false))
+        {
+            Log.Error("Registered drawing {Number} could not be saved", registration.DrawingNumber);
+            Msg.Show(
+                "نقشه ثبت شد ولی ذخیره‌ی فایل ناموفق بود.\n\n" +
+                "حتماً همین حالا با «ذخیره با نام دیگر» آن را جای دیگری ذخیره کنید؛ " +
+                "گواهی ثبت فقط داخل فایل نقشه نگه داشته می‌شود.",
+                "ثبت نقشه", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+
+        UpdateLicenseState();
+        StatusText = Loc.T("Status.Registered", Bidi.Ltr(registration.DrawingNumber), _license.Status.Remaining);
+        return true;
+    }
+
+    /// <summary>
+    /// نقشه‌ای که بیش از ۵۰٪ تغییر کرده: تبدیل به نقشه‌ی تازه با شماره‌ی تازه.
+    /// </summary>
+    /// <remarks>
+    /// <b>نسخه‌ی ثبت‌شده‌ی قبلی دست نمی‌خورد.</b> نقشه‌ی تازه با «ذخیره با نام
+    /// دیگر» در فایل جدا ساخته می‌شود؛ بعد گواهی ثبت و مشخصات منجمد از آن برداشته
+    /// می‌شود تا شماره‌ی تازه (از نظام مهندسی) و آدرس واردشدنی باشند. خروجی بعدی
+    /// آن را مثل هر نقشه‌ی تازه‌ای ثبت می‌کند — با یک توکن. شماره‌ی قبلی در دفتر
+    /// مصرف است و دوباره پذیرفته نمی‌شود.
+    /// </remarks>
+    private void BeginNewRegistration(ExportDecision decision)
+    {
+        var answer = Msg.Show(
+            decision.Reason + "\n\n" +
+            "برای خروجی باید به‌عنوان نقشه‌ی تازه ثبت شود: شماره‌ی تازه از نظام مهندسی، " +
+            "و یک نقشه از سهمیه‌ی لایسنس.\n\n" +
+            "نسخه‌ی ثبت‌شده‌ی قبلی دست‌نخورده می‌ماند و این نقشه در فایل جداگانه‌ای ذخیره " +
+            "می‌شود. ادامه می‌دهید؟",
+            "نقشه‌ی تازه", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+
+        var previousPath = _currentPath;
+        var previousNumber = _metadata.DrawingNumber;
+
+        // جدا کردن پیش از ذخیره، تا فایل تازه هرگز گواهی ثبتِ قدیمی را حمل نکند.
+        var registration = _metadata.Registration;
+        var frozen = _metadata.Contractor;
+        _metadata.Registration = null;
+        _metadata.Contractor = null;
+        _metadata.DrawingNumber = null;
+        _metadata.CreatedUnderCustomer = _license.Status.License?.CustomerId;
+        _currentPath = null;
+
+        if (!Save(asNew: true))
+        {
+            // انصراف: همه‌چیز به نقشه‌ی ثبت‌شده‌ی قبلی برمی‌گردد.
+            _metadata.Registration = registration;
+            _metadata.Contractor = frozen;
+            _metadata.DrawingNumber = previousNumber;
+            _currentPath = previousPath;
+            UpdateLicenseState();
+            return;
+        }
+
+        Log.Information("Drawing {Old} forked into a new drawing at {Path}", previousNumber, _currentPath);
+        UpdateLicenseState();
+        StatusText = Loc.T("Status.Forked");
+
+        Msg.Show(
+            "نقشه‌ی تازه ساخته شد.\n\n" +
+            "حالا شماره‌ی تازه‌ی نقشه را در «مشخصات پروژه» وارد کنید و دوباره خروجی بگیرید.",
+            "نقشه‌ی تازه", MessageBoxButton.OK, MessageBoxImage.Information);
+        OnProjectForm(this, new RoutedEventArgs());
+    }
+
+    // ==================== لایسنس ====================
+
+    /// <summary>
+    /// همگام کردن رابط کاربری با وضعیت لایسنس و جایگاه سند جاری.
+    /// </summary>
+    /// <remarks>
+    /// پس از هر رویدادی که یکی از این دو را عوض می‌کند صدا زده می‌شود: باز کردن و
+    /// ساختن نقشه، نصب لایسنس، ثبت، و هر بار خروجی (که وضعیت لایسنس را تازه
+    /// می‌سنجد — برنامه ممکن است از دیروز باز مانده و مهلت وسط کار تمام شده باشد).
+    /// </remarks>
+    private void UpdateLicenseState()
+    {
+        _readOnlyReason = _license.ReadOnlyReason(_metadata);
+        _readOnlyBanner = _license.ReadOnlyReason(_metadata, localized: true);
+        bool editable = _readOnlyReason is null;
+
+        ToolPipe.IsEnabled = editable;
+        if (!editable && ToolPipe.IsChecked == true) ToolSelect.IsChecked = true;
+        PreciseEditPanel.IsEnabled = editable;
+
+        ReadOnlyBanner.Visibility = editable ? Visibility.Collapsed : Visibility.Visible;
+        ReadOnlyText.Text = _readOnlyBanner ?? "";
+        UpdateLicenseText();
+
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>بخش لایسنس نوار وضعیت: وضعیت اشتراک و، برای نقشه‌ی ثبت‌شده، درصد تغییر.</summary>
+    private void UpdateLicenseText()
+    {
+        string? drawing = _readOnlyReason is null ? _license.DrawingLine(_metadata, _network) : null;
+        LicenseText = drawing is null ? _license.StatusLine() : _license.StatusLine() + "  ·  " + drawing;
+    }
+
+    private void OnLicense(object sender, RoutedEventArgs e) => ShowLicenseWindow();
+
+    private void ShowLicenseWindow()
+    {
+        var window = new LicenseWindow(_license, _contractor, _contractorDirectory) { Owner = this };
+        window.ShowDialog();
+        if (!window.Installed) return;
+
+        // لایسنس تازه: سند خالیِ بی‌نامی که پیش از نصب باز بود، از این به بعد
+        // «زیر لایسنس ساخته شده» است، وگرنه فقط‌خواندنی می‌ماند.
+        if (_currentPath is null && _metadata.Registration is null && _network.Pipes.Count == 0)
+            _metadata.CreatedUnderCustomer = _license.Status.License?.CustomerId;
+
+        UpdateLicenseState();
+        SyncSelectionToUi();
     }
 
     private string SuggestExportName(string extension)
@@ -1348,7 +1598,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OfferToOpen(string path)
     {
-        if (MessageBox.Show(Loc.T("Dialog.OpenExported"), "GasISO",
+        if (Msg.Show(Loc.T("Dialog.OpenExported"), "GasISO",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
@@ -1359,7 +1609,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"باز کردن فایل ممکن نشد:\n{ex.Message}", "GasISO");
+            Msg.Show($"باز کردن فایل ممکن نشد:\n{ex.Message}", "GasISO");
         }
     }
 
@@ -1380,7 +1630,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         string version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "?";
 
-        MessageBox.Show(
+        Msg.Show(
             Loc.T("About.Product") + "\n" +
             Loc.T("About.Version", version) + "\n\n" +
             Loc.T("About.Owner") + "\n" +
@@ -1410,7 +1660,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         throw new InvalidOperationException("آزمون عمدی گزارش خطا — این یک خطای واقعی نیست.");
 
     private void OnHelp(object sender, RoutedEventArgs e) =>
-        MessageBox.Show(
+        Msg.Show(
             "ابزارها:\n" +
             "  S — انتخاب\n" +
             "  P — لوله\n\n" +
@@ -1443,6 +1693,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string SizingSummary { get => _sizingSummary; private set => Set(ref _sizingSummary, value); }
     public string SelectionInfo { get => _selectionInfo; private set => Set(ref _selectionInfo, value); }
     public string ToolHint { get => _toolHint; private set => Set(ref _toolHint, value); }
+
+    private string _licenseText = "";
+    public string LicenseText { get => _licenseText; private set => Set(ref _licenseText, value); }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

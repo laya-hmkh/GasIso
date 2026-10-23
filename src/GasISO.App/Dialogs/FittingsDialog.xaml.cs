@@ -10,7 +10,9 @@ public partial class FittingsDialog : Window
     private readonly FittingCounts _counts;
     private readonly IReadOnlyDictionary<FittingKind, int> _suggested;
 
-    public FittingsDialog(FittingCounts counts, IReadOnlyDictionary<FittingKind, int> suggested)
+    /// <param name="readOnlyReason">اگر سند فقط‌خواندنی است: جدول دیده می‌شود، «تأیید» غیرفعال است.</param>
+    public FittingsDialog(FittingCounts counts, IReadOnlyDictionary<FittingKind, int> suggested,
+                          string? readOnlyReason = null)
     {
         InitializeComponent();
         _counts = counts;
@@ -21,6 +23,13 @@ public partial class FittingsDialog : Window
         Load(FittingKind.Coupling, CouplingW, CouplingT, null);
         Load(FittingKind.Tee, TeeW, TeeT, TeeHint);
         Load(FittingKind.Valve, ValveW, ValveT, ValveHint);
+
+        if (readOnlyReason is not null)
+        {
+            OkButton.IsEnabled = false;
+            OkButton.ToolTip = readOnlyReason;
+            Title += " — فقط‌خواندنی";
+        }
     }
 
     private void Load(FittingKind kind, TextBox welded, TextBox threaded, TextBlock? hint)
