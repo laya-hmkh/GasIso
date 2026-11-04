@@ -384,6 +384,13 @@ public partial class ProjectDialog : Window
                            : ExposedRadio.IsChecked == true ? InstallationType.Exposed
                            : null;
 
+        // گزینه‌های تیک‌دار برگه و نوع کنتور. تا نسخه‌ی ۲.۰.۰ این سه سطر نبودند:
+        // دیالوگ تیک‌ها را نشان می‌داد ولی هرگز روی سند نمی‌نوشت، پس روی برگه‌ی
+        // چاپی همه‌ی مربع‌ها خالی می‌ماندند و کنتور دستی هم نادیده گرفته می‌شد.
+        _meta.ServiceLineInstalled = ReadServiceLineChoice();
+        _meta.RequiredAppliances = ReadApplianceChoices();
+        _meta.MeterTypeOverride = (MeterTypeBox.SelectedItem as ComboBoxItem)?.Tag as string;
+
         _meta.Location = _location;
 
         // تصویرها تازه اینجا روی سند می‌نشینند.
