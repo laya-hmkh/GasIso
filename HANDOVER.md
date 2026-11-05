@@ -46,7 +46,7 @@
 | قلم با مجوز آزاد (Vazirmatn) | ✅ |
 | نصب‌کننده (Inno Setup) — ساخته و **نصب و اجرا شده** | ✅ |
 | دوزبانگی فارسی/انگلیسی | ✅ |
-| راهنمای کاربر فارسی (۲۹ صفحه PDF) | ✅ |
+| راهنمای کاربر فارسی (۳۶ صفحه PDF) | ✅ |
 | جابه‌جایی گره، برچسب و اجزای پلان با ماوس | ✅ |
 | موقعیت جغرافیایی ملک + کد QR روی برگه | ✅ |
 | نقشه‌ی درون‌برنامه‌ای برای انتخاب لوکیشن | ✅ |
@@ -58,13 +58,14 @@
 | ابزار «مسیر لوله» روی پلان | ✅ |
 | پاک‌کن کشیدنی با واگرد یکجا | ✅ |
 | **لایسنس و اشتراک — گام ۱ (آفلاین)** + ابزار صدور | ✅ با کلید توسعه (بخش ۱۱) |
+| لایسنس نقش‌محور (بازرس/اتحادیه/شرکت، توکن) + پنجره‌ی صدور با الگو | ✅ با کلید توسعه (بخش ۱۱) |
 | لایسنس — گام ۲ (سرور، پرداخت) | ⬜ |
 
 ### وضعیت سلامت
 
 ```
 dotnet build   →  ۰ خطا، ۰ اخطار (Debug و Release، با TreatWarningsAsErrors)
-dotnet test    →  ۵۳۴ / ۵۳۴   (۱۱۱ تا لایسنس)
+dotnet test    →  ۵۸۰ / ۵۸۰   (۱۵۷ تا لایسنس و مهرهای من)
 engine tests   →  ۳۲ / ۳۲ (پایتون)
 ```
 
@@ -214,7 +215,14 @@ GasISO.App             ← WPF
   Diagnostics/         AppLog (Serilog), CrashHandler
   MainWindow.xaml.cs   منطق اصلی
   MainWindow.Precise.cs  ترسیم بدون ماوس + جابه‌جایی صفحه
+
+GasISO.Issuing         ← net8.0، هسته‌ی مشترک صدور لایسنس (بارگذاری کلید رمزدار،
+                         Build/Sign، الگوها، سابقه، «مثل خرید قبلی»، تاریخ شمسی)
+GasISO.LicenseIssuer   ← ابزار خط فرمان gasiso-issuer.exe (keygen / issue / inspect)
+GasISO.LicenseStudio   ← پنجره‌ی صدور gasiso-issuer-gui.exe (WPF، راست‌به‌چپ)
 ```
+
+> سه پروژه‌ی صدور **فقط** دست صاحب نرم‌افزار می‌رسند؛ نصب‌کننده‌ی کاربر آن‌ها را ندارد.
 
 ### قواعد الزام‌آور معماری
 
@@ -579,6 +587,7 @@ chrome.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="docs\
 | لاگ‌ها (۱۴ روز) | `%AppData%\GasISO\logs` |
 | فایل بازیابی | `%AppData%\GasISO\recovery` |
 | مشخصات مجری | `%AppData%\GasISO\contractor.json` |
+| مهرهای من (بازرس/اتحادیه‌ی این رایانه) | `%AppData%\GasISO\my-stamps.json` |
 | دفترچه‌ی شرکت‌های مجری | `%AppData%\GasISO\contractors.json` |
 | زبان انتخاب‌شده | `%AppData%\GasISO\language.txt` |
 | لایسنس نصب‌شده | `%AppData%\GasISO\license\license.gisolic` |
@@ -588,6 +597,15 @@ chrome.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="docs\
 
 > سه محل وضعیت لایسنس عمداً جدا از هم‌اند؛ پاک کردن یکی یا دوتا «دستکاری»
 > شناخته می‌شود. **برای آزمایش روی رایانه‌ی توسعه** هر سه را با هم پاک کنید.
+
+**رایانه‌ی صاحب نرم‌افزار (ابزار صدور):**
+
+| مورد | مسیر |
+|---|---|
+| کلید خصوصی رمزدار + کلید عمومی | پوشه‌ای که خودش انتخاب کرده (فلش پشتیبان) |
+| سابقه‌ی صدور: `issued-licenses.csv` (خوانا) و `issued-licenses.jsonl` (کامل — مبنای «مثل خرید قبلی») | کنار کلید خصوصی |
+| الگوها `templates.json` | کنار کلید خصوصی |
+| مسیر کلید (فقط مسیر، **هرگز رمز**) | `%AppData%\GasISO-Issuer\settings.json` |
 
 ---
 
@@ -617,39 +635,63 @@ chrome.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="docs\
 
 ### قاعده‌های کسب‌وکار (توافق‌شده با کارفرما)
 
+هر لایسنس برای هر شخص یا ارگان در سه بُعد شخصی‌سازی می‌شود: **مدت**، **تعداد
+توکن** و **نقش‌ها**. صاحب نرم‌افزار دستی یا با الگو / «مثل خرید قبلی» صادر می‌کند.
+
 | قاعده | پیاده‌سازی |
 |---|---|
-| پلن ماهانه: **۳۰ روز یا ۵۰ نقشه**، هرکدام زودتر | `Plans`، `LicensePolicy.Describe` |
-| هر نقشه در **اولین خروجی** ثبت می‌شود و یک واحد از سهمیه می‌خورد | `MainWindow.Export` → `OfflineLicenseAuthority.Register` |
-| شماره‌ی نقشه را نظام مهندسی می‌دهد؛ پس از ثبت **هرگز** عوض نمی‌شود | `ProjectDialog._frozen` |
+| سه نقش: **بازرس** (= مهر مهندس)، **اتحادیه**، **شرکت** — هر ترکیبی، دست‌کم یکی | `LicenseRole` (Flags)، `LicenseCodec.Validate` |
+| هر نقش اجازه‌ی بارگذاری و زدن **فقط** مهر خودش را می‌دهد؛ هر نقش دست‌کم یک مهر در لایسنس | `License.HasRole`، `AllowsStamp`، `StampRoles` |
+| کشیدن، ویرایش و ثبت نقشه **فقط با نقش شرکت** | `License.CanDraw`، `LicensePolicy` |
+| مدت + توکن، هرکدام زودتر تمام شود | `LicenseStatus`، `LicensePolicy.Describe` |
+| هر طرف برای هر نقشه **یک توکن**: شرکت هنگام ثبت (اولین خروجی)، اتحادیه/بازرس هنگام زدن مهرشان | `Register`، `Endorse` |
+| مهر دوم همان طرف روی همان نقشه رایگان (شرکت+بازرس = یک توکن) | `UsageLedger.ContainsRegistration` |
+| گردش کار: شرکت ثبت می‌کند و فایل را می‌فرستد؛ طرف دیگر با لایسنس خودش باز می‌کند، نقشه برایش قفل است، فقط مهر خودش را در جای خالی می‌زند | `DrawingLicenseState.Received`، `LicenseService.StampableKinds`، `StampDialog` |
+| مهر زده‌شده پاک یا عوض نمی‌شود | `LicenseAuthority.Endorse` (جای پر = رد) |
+| شماره‌ی نقشه از **اولین تأیید** قفل است (پیش از ثبت) و **هرگز** عوض نمی‌شود؛ شماره‌ی دیگر = نقشه‌ی تازه | `ProjectDialog.ConfirmLocks`، `DrawingNumberLocked` |
+| موقعیت و کروکی از اولین انتخاب و تأیید قفل‌اند | `LocationLocked`، `ImagePicker.Lock` |
 | شماره‌ی تکراری پذیرفته نمی‌شود | `UsageLedger.ContainsNumber` |
-| پس از ثبت، **نشانی ملک، مهر شرکت و مهر اتحادیه** هم قفل‌اند (برش کامل مجری) | `ProjectMetadata.Contractor` + `Identity()` |
-| ویرایش نقشه‌ی ثبت‌شده تا **۵۰٪ تغییر** (خود ۵۰٪ مجاز)؛ بیشتر → نقشه‌ی تازه با شماره‌ی تازه | `ChangeMeter`، `BeginNewRegistration` |
-| حداکثر **۱۰۰ مهر**؛ فقط مهرهایی که هششان داخل لایسنس امضاشده است چاپ می‌شوند | `License.AllowsStamp`، `RegistrationProblems` |
+| پس از ثبت، شماره، نشانی، موقعیت، هش کروکی و مهر شرکت زیر مُهر ثبت‌اند | `DrawingRegistration`، `ProjectMetadata.Identity()` |
+| ویرایش نقشه‌ی ثبت‌شده تا **۵۰٪ تغییر** (مهرهای دیگران می‌مانند)؛ بیشتر → نقشه‌ی تازه، بی‌مهرهای دیگران | `ChangeMeter`، `BeginNewRegistration` |
+| حداکثر **۱۰۰ مهر**؛ فقط مهرهایی که هششان زیر نقش خودش در لایسنس امضاشده است چاپ می‌شوند | `License.AllowsStamp`، `RegistrationProblems` |
 | بدون لایسنس → **حالت نمایش**: باز/دیدن/ذخیره، بدون ویرایش/خروجی/ثبت | `LicenseService.LicenseAllowsEditing`، `ToolContext.CanEdit` |
 | پس از **انقضا** حتی چاپ دوباره‌ی نقشه‌ی ثبت‌شده ممنوع | `LicenseStatus.CanReExport` |
-| پس از **تمام شدن سهمیه** ویرایش و چاپ دوباره‌ی ثبت‌شده‌ها مجاز (تا ۵۰٪) | همان |
+| پس از **تمام شدن توکن‌ها** ویرایش و چاپ دوباره‌ی ثبت‌شده‌ها مجاز (تا ۵۰٪) | همان |
 | فایل‌های نسخه‌ی ۱٫۵ (پیش از لایسنس) فقط‌خواندنی | `DrawingLicenseState.Legacy` |
-| انتقال به رایانه‌ی تازه فقط با تماس با صاحب نرم‌افزار | ابزار صدور `--customer-id` |
+| لایسنس قالب ۱ (بی‌نقش) رد می‌شود: «لایسنس تازه بگیرید» | `LicenseCodec` |
+| انتقال به رایانه‌ی تازه فقط با تماس با صاحب نرم‌افزار | پنجره‌ی صدور (انتخاب مشتری از سابقه) یا `--customer-id` |
 
 ### معماری
 
-همه‌ی منطق در `src/GasISO.Domain/Licensing/` (بدون وابستگی ویندوز، ۱۱۱ تست):
+همه‌ی منطق در `src/GasISO.Domain/Licensing/` (بدون وابستگی ویندوز):
 
 | فایل | نقش |
 |---|---|
-| `LicenseModel.cs` | `License`، `ActivationRequest`، `LicensedStamp`، `StampHash` |
+| `LicenseModel.cs` | `License` (نگارش ۲: `Roles`، `DrawingQuota` = توکن، `Stamps` با نوع)، `LicenseRole`، `ActivationRequest`، `LicensedStamp`، `StampHash` |
 | `LicenseCodec.cs` | پاکت امضاشده (ECDSA P-256)، خواندن/نوشتن `.gisolic`/`.gisoreq`، اعتبارسنجی |
 | `MachineFingerprint.cs` | اثرانگشت: MachineGuid + سریال مادربرد + شناسه‌ی CPU؛ **دو از سه** کافی است. MAC عمداً نیست (VPN) |
 | `ChangeMeter.cs` | درصد تغییر نسبت به خط مبنای ثبت، با شناسه‌ی پایدار لوله‌ها و کد مصرف‌کننده‌ها |
-| `DrawingRegistration.cs` | ثبت نقشه + مُهر HMAC روی محتوای منجمد |
+| `DrawingRegistration.cs` | ثبت نقشه (شماره، نشانی، موقعیت، هش کروکی، خط مبنا) + فهرست `StampEndorsement` |
 | `UsageLedger.cs` | دفتر مصرف زنجیره‌ای (HMAC)، آینه‌ی رجیستری، رکورد ساعت |
-| `LicensePolicy.cs` | همه‌ی تصمیم‌ها: وضعیت، خروجی، کمبودهای ثبت |
-| `LicenseAuthority.cs` | `ILicenseAuthority` و پیاده‌سازی آفلاین |
+| `LicensePolicy.cs` | همه‌ی تصمیم‌ها: وضعیت، خروجی، کمبودهای ثبت، پیام‌های فارسی |
+| `LicenseAuthority.cs` | `ILicenseAuthority` و پیاده‌سازی آفلاین: `Classify`، `Register`، `Endorse` |
+
+**چرا هر مهر رکورد جداست:** مُهر ثبت با کلید مشتریِ **ثبت‌کننده** است و مُهر هر
+`StampEndorsement` با کلید مشتریِ **زننده‌ی همان مهر** (هر دو مشتق از
+`LicenseSecrets.Secret` + شناسه‌ی مشتری داخل خود رکورد) و به `RegistrationId` گره
+خورده. پس هر نسخه‌ی دارای لایسنس، ثبت و مهرهای مشتری‌های دیگر را می‌سنجد، و رکورد
+مهر را نمی‌شود از نقشه‌ای به نقشه‌ی دیگر برد. دستکاری هر کدام = `Unverified`.
 
 لایه‌ی برنامه (`src/GasISO.App/Licensing/`): `ProductKey.cs` (کلید عمومی +
 راز HMAC)، `WindowsMachineInfo`، `FileLicenseStore`، `LicenseService` (تنها
-نقطه‌ی تماس `MainWindow`)، و پنجره‌های `LicenseWindow` و `RegisterDialog`.
+نقطه‌ی تماس `MainWindow`). پنجره‌ها: `LicenseWindow` (وضعیت، ساخت درخواست با تیک
+نقش‌ها)، `MyStampsDialog` (مهرهای بازرس/اتحادیه‌ی این رایانه — `OwnStampBook` در
+`GasISO.Domain/Model/OwnStamps.cs`)، `RegisterDialog`، `StampDialog` (مشخصات ‹ زدن مهر…).
+
+ابزار صدور: `GasISO.Issuing` (هسته: `Issuer`، `IssueSpec`، `IssuerData` برای
+الگوها و سابقه، `Prefill.FromTemplate/FromLast`)، روی آن `GasISO.LicenseIssuer`
+(خط فرمان، `--roles` / `--template` / `--like-last` / `--tokens`) و
+`GasISO.LicenseStudio` (پنجره). ساخت هر دو: `installer\build-issuer.ps1`.
 
 ### ⚠ دو چیز که هرگز نباید عوض شوند
 
@@ -670,9 +712,9 @@ chrome.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="docs\
 که کلید خصوصی‌اش دست برنامه‌نویس است. `installer\build.ps1` تا این نشان
 برداشته نشود نصب‌کننده نمی‌سازد (برای آزمایش: `-AllowDevelopmentKey`).
 
-1. `installer\build-issuer.ps1` → پوشه‌ی `installer\out\issuer\` (exe تک‌فایل +
+1. `installer\build-issuer.ps1` → پوشه‌ی `installer\out\issuer\` (پنجره‌ی صدور + خط فرمان، هر دو تک‌فایل، +
    راهنمای Word) را با فلش به مهندس همه‌خانی بدهید.
-2. او روی رایانه‌ی خودش و با رمز خودش `keygen` می‌کند (راهنمای Word، بخش ۳) و
+2. او روی رایانه‌ی خودش و با رمز خودش `gasiso-issuer.exe keygen` می‌کند (راهنمای Word، بخش ۳؛ پنجره‌ی صدور عمداً keygen ندارد) و
    **فقط** فایل `gasiso-license-public.pem` را می‌فرستد.
 3. محتوای آن را در `ProductKey.PublicKeyPem` بگذارید، `IsDevelopment` را `false`
    کنید و خط نشان را بردارید. `LicenseSecrets.Secret` را **دست نزنید**.
@@ -681,7 +723,7 @@ chrome.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="docs\
 ### محدودیت پذیرفته‌شده‌ی گام ۱
 
 پاک کردن **هر سه** محل وضعیت (پوشه‌ی لایسنس، کلید رجیستری، پوشه‌ی
-LocalAppData) با هم، شمارش سهمیه را صفر می‌کند — آفلاین راهی برای فهمیدنش
+LocalAppData) با هم، شمارش توکن‌ها را صفر می‌کند — آفلاین راهی برای فهمیدنش
 نیست. پاک کردن یکی یا دوتا «دستکاری» شناخته می‌شود. تست
 `Step1Limit_WipingAllLocalStateResetsTheQuota` این را مستند می‌کند. گام ۲
 (سرور) این شکاف را می‌بندد.
@@ -737,7 +779,7 @@ LocalAppData) با هم، شمارش سهمیه را صفر می‌کند — آ
 | `README.md` | ساخت، اجرا، الگوریتم، قواعد توسعه |
 | `GasISO_SRS.md` | سند مشخصات فنی، نسخه ۰٫۲ |
 | `CHANGELOG.md` | تاریخچه‌ی نسخه‌ها و تغییرات رفتاری |
-| `docs/راهنمای GasISO.pdf` | راهنمای کاربر، ۲۹ صفحه فارسی |
+| `docs/راهنمای GasISO.pdf` | راهنمای کاربر، ۳۶ صفحه فارسی |
 | `docs/guide.html` | منبع راهنما — برای به‌روزرسانی این را ویرایش کنید |
 | `installer/README.md` | ساخت نصب‌کننده و ابزار صدور |
 | `docs/راهنمای صدور لایسنس GasISO.docx` | راهنمای صدور لایسنس و کارهای صاحب نرم‌افزار (Word — منبع همین فایل است؛ در Word ویرایش کنید) |

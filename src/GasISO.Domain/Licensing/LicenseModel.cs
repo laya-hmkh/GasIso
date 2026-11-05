@@ -3,14 +3,81 @@ using GasISO.Domain.Model;
 
 namespace GasISO.Domain.Licensing;
 
-/// <summary>نوع مهری که در لایسنس ثبت می‌شود.</summary>
+/// <summary>نوع مهری که در لایسنس ثبت و روی برگه زده می‌شود.</summary>
+/// <remarks>
+/// نام عضوها در فایل‌ها ذخیره می‌شود (نه عدد)، پس ترتیب این فهرست آزاد است.
+/// </remarks>
 public enum StampKind
 {
     /// <summary>مهر و امضای شرکت مجری.</summary>
     Company,
 
     /// <summary>مهر و امضای اتحادیه.</summary>
-    Union
+    Union,
+
+    /// <summary>مهر و امضای بازرس — همان مهر مهندس.</summary>
+    Inspector
+}
+
+/// <summary>
+/// نقش‌هایی که لایسنس به دارنده‌اش می‌دهد — هر نقش اجازه‌ی بارگذاری و زدن یک نوع مهر.
+/// </summary>
+/// <remarks>
+/// ترکیب آزاد است: شرکتی که با بازرس کار می‌کند ممکن است «شرکت + بازرس» بگیرد؛
+/// اتحادیه معمولاً فقط «اتحادیه» دارد و جز مهر خودش به چیزی دست نمی‌زند.
+/// <para>
+/// <b>کشیدن و ثبت نقشه فقط با نقش «شرکت»</b> است. دارنده‌ی بازرس یا اتحادیه‌ی تنها
+/// نقشه‌ی دریافتی را باز می‌کند و فقط مهر خودش را به آن اضافه می‌کند.
+/// </para>
+/// </remarks>
+[Flags]
+public enum LicenseRole
+{
+    None = 0,
+    Inspector = 1,
+    Union = 2,
+    Company = 4
+}
+
+/// <summary>نگاشت نقش و نوع مهر، و نام فارسی‌شان.</summary>
+public static class StampRoles
+{
+    /// <summary>همه‌ی نقش‌ها به ترتیب نمایش (بازرس، اتحادیه، شرکت).</summary>
+    public static readonly IReadOnlyList<LicenseRole> All =
+        [LicenseRole.Inspector, LicenseRole.Union, LicenseRole.Company];
+
+    public static LicenseRole RoleOf(StampKind kind) => kind switch
+    {
+        StampKind.Company => LicenseRole.Company,
+        StampKind.Union => LicenseRole.Union,
+        StampKind.Inspector => LicenseRole.Inspector,
+        _ => LicenseRole.None
+    };
+
+    public static StampKind KindOf(LicenseRole role) => role switch
+    {
+        LicenseRole.Union => StampKind.Union,
+        LicenseRole.Inspector => StampKind.Inspector,
+        _ => StampKind.Company
+    };
+
+    /// <summary>نام نقش برای پیام‌ها: «بازرس»، «اتحادیه»، «شرکت».</summary>
+    public static string Name(LicenseRole role) => role switch
+    {
+        LicenseRole.Inspector => "بازرس",
+        LicenseRole.Union => "اتحادیه",
+        LicenseRole.Company => "شرکت",
+        _ => "—"
+    };
+
+    public static string Name(StampKind kind) => Name(RoleOf(kind));
+
+    /// <summary>نام همه‌ی نقش‌های یک ترکیب، مثل «شرکت و بازرس».</summary>
+    public static string Describe(LicenseRole roles)
+    {
+        var names = All.Where(r => roles.HasFlag(r)).Select(Name).ToList();
+        return names.Count == 0 ? "هیچ" : string.Join(" و ", names);
+    }
 }
 
 /// <summary>یک مهر ثبت‌شده در لایسنس — فقط هش تصویر، نه خود تصویر.</summary>
@@ -18,21 +85,10 @@ public enum StampKind
 /// <param name="Label">نام نمایشی، فقط برای اینکه صاحب نرم‌افزار بداند کدام مهر است.</param>
 public sealed record LicensedStamp(string Sha256, StampKind Kind, string? Label = null);
 
-/// <summary>ثابت‌های پلن‌های فروش.</summary>
-/// <remarks>
-/// فعلاً فقط پلن یک‌ماهه وجود دارد. پلن‌های دیگر در نسخه‌های بعد اضافه می‌شوند،
-/// و چون نام پلن داخل لایسنس امضا می‌شود، برنامه همیشه می‌داند هر لایسنس از
-/// کدام پلن آمده است.
-/// </remarks>
+/// <summary>نام پلن داخل لایسنس — برای گزارش؛ قاعده‌ای به آن بسته نیست.</summary>
 public static class Plans
 {
-    public const string Monthly = "monthly";
-
-    /// <summary>طول پلن ماهانه.</summary>
-    public const int MonthlyDays = 30;
-
-    /// <summary>سهمیه‌ی نقشه‌ی پلن ماهانه — هر کدام زودتر تمام شد، روز یا نقشه.</summary>
-    public const int MonthlyDrawings = 50;
+    public const string Custom = "custom";
 }
 
 /// <summary>
@@ -50,10 +106,20 @@ public static class Plans
 /// </remarks>
 public sealed class License
 {
-    public const int CurrentFormatVersion = 1;
+    /// <summary>
+    /// نگارش ۲: نقش‌ها. نگارش ۱ (بی‌نقش) دیگر پذیرفته نمی‌شود — پیش از صدور کلید
+    /// نهایی هیچ لایسنس واقعی‌ای از آن ساخته نشد.
+    /// </summary>
+    public const int CurrentFormatVersion = 2;
 
     /// <summary>بیشترین تعداد مهری که یک لایسنس می‌تواند داشته باشد.</summary>
     public const int MaxStamps = 100;
+
+    /// <summary>سقف معقول توکن، تا اشتباه تایپی (۵۰۰۰۰ به‌جای ۵۰) امضا نشود.</summary>
+    public const int MaxQuota = 10_000;
+
+    /// <summary>سقف معقول مدت، به روز.</summary>
+    public const int MaxDays = 3660;
 
     public int FormatVersion { get; init; } = CurrentFormatVersion;
 
@@ -71,7 +137,7 @@ public sealed class License
     /// </remarks>
     public Guid CustomerId { get; init; }
 
-    public string Plan { get; init; } = Plans.Monthly;
+    public string Plan { get; init; } = Plans.Custom;
     public string CustomerName { get; init; } = "";
     public string? CompanyCode { get; init; }
 
@@ -81,16 +147,37 @@ public sealed class License
     public DateTime ValidFromUtc { get; init; }
     public DateTime ValidUntilUtc { get; init; }
 
-    /// <summary>تعداد نقشه‌ای که در این دوره می‌شود ثبت کرد.</summary>
+    /// <summary>
+    /// توکن‌های این دوره: هر نقشه‌ای که این دارنده ثبت یا مهر می‌کند، یکی.
+    /// </summary>
+    /// <remarks>
+    /// یک عدد برای کل لایسنس، هر چند نقش داشته باشد. هر طرف برای هر نقشه فقط یک
+    /// توکن می‌دهد: شرکتی که هم مهر شرکت و هم مهر بازرس می‌زند، یک توکن.
+    /// </remarks>
     public int DrawingQuota { get; init; }
+
+    /// <summary>نقش‌های دارنده — کدام مهرها را می‌تواند بارگذاری کند و بزند.</summary>
+    public LicenseRole Roles { get; init; }
 
     public List<LicensedStamp> Stamps { get; init; } = [];
 
     public DateTime IssuedAtUtc { get; init; }
 
-    /// <summary>آیا این مهر از این نوع در لایسنس ثبت شده است؟</summary>
+    public bool HasRole(LicenseRole role) => role != LicenseRole.None && (Roles & role) == role;
+
+    public bool HasRole(StampKind kind) => HasRole(StampRoles.RoleOf(kind));
+
+    /// <summary>کشیدن، ویرایش و ثبت نقشه — فقط نقش شرکت.</summary>
+    public bool CanDraw => HasRole(LicenseRole.Company);
+
+    /// <summary>
+    /// آیا این مهر از این نوع در لایسنس ثبت شده <b>و</b> دارنده نقشش را دارد؟
+    /// </summary>
     public bool AllowsStamp(string? sha256, StampKind kind) =>
-        sha256 is not null && Stamps.Any(s => s.Kind == kind && s.Sha256 == sha256);
+        sha256 is not null && HasRole(kind) &&
+        Stamps.Any(s => s.Kind == kind && s.Sha256 == sha256);
+
+    public IEnumerable<LicensedStamp> StampsOf(StampKind kind) => Stamps.Where(s => s.Kind == kind);
 }
 
 /// <summary>
@@ -102,7 +189,12 @@ public sealed class License
 /// </remarks>
 public sealed class ActivationRequest
 {
-    public const int CurrentFormatVersion = 1;
+    public const int CurrentFormatVersion = 2;
+
+    /// <summary>
+    /// نقش‌هایی که متقاضی می‌خواهد؛ صاحب نرم‌افزار هنگام صدور تأیید یا اصلاحشان می‌کند.
+    /// </summary>
+    public LicenseRole Roles { get; init; }
 
     public int FormatVersion { get; init; } = CurrentFormatVersion;
     public string MachineId { get; init; } = "";

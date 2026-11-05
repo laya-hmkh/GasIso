@@ -1,0 +1,58 @@
+<Window x:Class="GasISO.App.Dialogs.StampDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="زدن مهر"
+        Width="500" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        FlowDirection="RightToLeft"
+        FontFamily="{DynamicResource AppFont}">
+  <StackPanel Margin="18">
+
+    <TextBlock x:Name="Lead" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,12" />
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="110" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <TextBlock Grid.Row="0" Text="مهر" VerticalAlignment="Center" Margin="0,5" />
+      <ComboBox Grid.Row="0" Grid.Column="1" x:Name="KindBox" Padding="4" Margin="0,5"
+                SelectionChanged="OnKindChanged" />
+
+      <TextBlock Grid.Row="1" Text="کدام مهر" VerticalAlignment="Center" Margin="0,5" />
+      <ComboBox Grid.Row="1" Grid.Column="1" x:Name="StampBox" Padding="4" Margin="0,5"
+                SelectionChanged="OnStampChanged" />
+
+      <TextBlock Grid.Row="2" x:Name="InspectorNameCaption" Text="نام بازرس" VerticalAlignment="Center" Margin="0,5" />
+      <TextBox Grid.Row="2" Grid.Column="1" x:Name="InspectorNameBox" Padding="4" Margin="0,5" />
+
+      <TextBlock Grid.Row="3" x:Name="InspectorCodeCaption" Text="کد بازرس" VerticalAlignment="Center" Margin="0,5" />
+      <TextBox Grid.Row="3" Grid.Column="1" x:Name="InspectorCodeBox" Padding="4" Margin="0,5" />
+
+      <Border Grid.Row="4" Grid.Column="1" BorderBrush="#CCC" BorderThickness="1" Width="150" Height="110"
+              Background="White" HorizontalAlignment="Right" Margin="0,8,0,0">
+        <Image x:Name="Preview" Stretch="Uniform" Margin="3" />
+      </Border>
+    </Grid>
+
+    <TextBlock x:Name="CostText" TextWrapping="Wrap" Margin="0,14,0,0" FontWeight="Bold" />
+    <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="#9A4A00"
+               Text="مهر زده‌شده پاک یا عوض نمی‌شود. فایل نقشه بلافاصله ذخیره می‌شود؛ آن را برای طرف بعدی بفرستید." />
+    <TextBlock x:Name="Problem" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="#B03A2E" />
+
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,18,0,0">
+      <Button x:Name="StampButton" Content="زدن مهر" IsDefault="True" Padding="18,6" Click="OnStamp" />
+      <Button Content="مهرهای من…" Padding="12,6" Margin="8,0,0,0" Click="OnMyStamps" />
+      <Button Content="انصراف" IsCancel="True" Padding="18,6" Margin="8,0,0,0" />
+    </StackPanel>
+  </StackPanel>
+</Window>

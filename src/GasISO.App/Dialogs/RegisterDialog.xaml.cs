@@ -31,7 +31,7 @@ public partial class RegisterDialog : Window
         _number = (meta.DrawingNumber ?? "").Trim();
 
         Lead.Text =
-            $"این نقشه برای اولین بار خروجی می‌گیرد و باید ثبت شود. یک نقشه از سهمیه‌ی " +
+            $"این نقشه برای اولین بار خروجی می‌گیرد و باید ثبت شود. یک توکن از " +
             $"لایسنس مصرف می‌شود ({remaining} از {quota} باقی‌مانده).";
 
         NumberText.Text = _number;
@@ -41,8 +41,12 @@ public partial class RegisterDialog : Window
             : $"{contractor.CompanyName}  (کد {contractor.CompanyCode ?? "—"})";
 
         CompanyStampImage.Source = Thumbnail(contractor.Stamp);
-        UnionStampImage.Source = Thumbnail(contractor.UnionStamp);
-        if (contractor.UnionStamp.IsEmpty) UnionCaption.Text = "مهر اتحادیه — ندارد";
+
+        // کروکی و موقعیت هم زیر مُهر ثبت می‌روند؛ مهر اتحادیه و بازرس را هر کدام
+        // جدا و با لایسنس خودشان پس از ثبت می‌زنند.
+        SketchImage.Source = Thumbnail(meta.SiteSketch);
+        if (meta.SiteSketch.IsEmpty) SketchCaption.Text = "کروکی — ندارد";
+        LocationText.Text = meta.Location.HasValue ? meta.Location.Format() : "—";
     }
 
     private void OnConfirmChanged(object sender, TextChangedEventArgs e)

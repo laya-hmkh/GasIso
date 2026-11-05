@@ -60,7 +60,7 @@ public class LicenseCodecTests
         using var f = new LicenseFixture();
         using var forger = LicenseKeys.Generate();
 
-        var forged = LicenseCodec.Write(f.NewLicense(quota: 100000), forger);
+        var forged = LicenseCodec.Write(f.NewLicense(quota: 9999), forger);
 
         var ex = Assert.Throws<LicenseException>(() => LicenseCodec.Read(forged, f.PublicKey));
         Assert.Contains("صادر نشده", ex.Message);
@@ -103,7 +103,7 @@ public class LicenseCodecTests
     public void MoreThanAHundredStamps_IsRefusedAtIssue()
     {
         using var f = new LicenseFixture();
-        var license = f.NewLicense();
+        var license = f.NewLicense(roles: LicenseRole.Company);
         license.Stamps.Clear();
         for (int i = 0; i <= License.MaxStamps; i++)
             license.Stamps.Add(new(i.ToString("x64"), StampKind.Company));
@@ -117,7 +117,7 @@ public class LicenseCodecTests
     public void ExactlyAHundredStamps_IsAllowed()
     {
         using var f = new LicenseFixture();
-        var license = f.NewLicense();
+        var license = f.NewLicense(roles: LicenseRole.Company);
         license.Stamps.Clear();
         for (int i = 0; i < License.MaxStamps; i++)
             license.Stamps.Add(new(i.ToString("x64"), StampKind.Company));

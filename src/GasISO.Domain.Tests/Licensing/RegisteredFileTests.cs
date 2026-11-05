@@ -31,18 +31,32 @@ public class RegisteredFileTests : IDisposable
         {
             CompanyName = "شرکت آزمون",
             CompanyCode = "117",
-            Stamp = f.CompanyStamp,
-            UnionStamp = f.UnionStamp
+            Stamp = f.CompanyStamp
         };
+        // عدد اعشاری با رقم‌های زیاد، تا رفت‌وبرگشت JSON آن هم سنجیده شود.
+        var location = new SiteLocation { Latitude = 34.31423456789, Longitude = 47.06501234567 };
+        var sketch = EmbeddedImage.FromBytes([3, 1, 4, 1, 5], "sketch.png");
 
         var reg = authority.Register(new RegistrationRequest(
-            " 1405-0042 ", " کرمانشاه، بلوار بهشتی ", contractor.Stamp, contractor.UnionStamp, network),
+            " 1405-0042 ", " کرمانشاه، بلوار بهشتی ", location, sketch, contractor.Stamp, network),
             LicenseFixture.T0.AddHours(3.7654321));
+
+        // همان شرکت نقش بازرس هم دارد و مهر بازرس را می‌زند.
+        string details = StampEndorsement.InspectorDetails("مهندس رضایی", "۱۲۳۴")!;
+        reg.Endorsements.Add(authority.Endorse(reg, StampKind.Inspector, f.InspectorStamp, details,
+                                               LicenseFixture.T0.AddHours(4)));
 
         var meta = new ProjectMetadata
         {
             DrawingNumber = reg.DrawingNumber,
             OwnerAddress = reg.OwnerAddress,
+            Location = location,
+            LocationLocked = true,
+            SiteSketch = sketch,
+            InspectorStamp = f.InspectorStamp,
+            InspectorName = "مهندس رضایی",
+            InspectorCode = "۱۲۳۴",
+            DrawingNumberLocked = true,
             Registration = reg,
             CreatedUnderCustomer = f.CustomerId,
             Contractor = contractor.Snapshot()
@@ -84,8 +98,10 @@ public class RegisteredFileTests : IDisposable
 
         Assert.Equal("شرکت آزمون", loaded.Contractor!.CompanyName);
         Assert.Equal(StampHash.Of(f.CompanyStamp), StampHash.Of(loaded.Contractor.Stamp));
-        Assert.Equal(StampHash.Of(f.UnionStamp), StampHash.Of(loaded.Contractor.UnionStamp));
         Assert.Equal(f.CustomerId, loaded.CreatedUnderCustomer);
+        Assert.True(loaded.DrawingNumberLocked);
+        Assert.True(loaded.LocationLocked);
+        Assert.Equal(2, loaded.Registration!.Endorsements.Count);
     }
 
     /// <summary>فایل‌های پیش از ۲٫۰ هیچ‌کدام از کلیدهای لایسنس را ندارند.</summary>
@@ -122,6 +138,8 @@ public class RegisteredFileTests : IDisposable
     [Theory]
     [InlineData("drawingNumber", "1405-9999")]
     [InlineData("ownerAddress", "تهران، خیابان دیگر")]
+    [InlineData("inspectorName", "بازرس دیگر")]
+    [InlineData("inspectorCode", "9999")]
     public void EditingAFrozenFieldInTheFile_MakesItUnverified(string field, string value)
     {
         using var f = new LicenseFixture();
@@ -150,16 +168,72 @@ public class RegisteredFileTests : IDisposable
         Assert.Equal(DrawingLicenseState.Unverified, Reopen(authority));
     }
 
-    [Theory]
-    [InlineData("stamp")]
-    [InlineData("unionStamp")]
-    public void SwappingAFrozenStampImage_MakesItUnverified(string slot)
+    /// <summary>موقعیت و کروکی هم پس از ثبت منجمدند.</summary>
+    [Fact]
+    public void MovingTheLocationOrSwappingTheSketch_MakesItUnverified()
+    {
+        using var f = new LicenseFixture();
+        var (doc, authority) = Registered(f);
+        GisoFile.Save(_path, doc);
+        Edit(meta => meta["location"]!["latitude"] = 35.7);
+        Assert.Equal(DrawingLicenseState.Unverified, Reopen(authority));
+
+        GisoFile.Save(_path, doc);
+        Edit(meta => meta["siteSketch"]!["data"] = Convert.ToBase64String([66, 66]));
+        Assert.Equal(DrawingLicenseState.Unverified, Reopen(authority));
+    }
+
+    [Fact]
+    public void SwappingTheCompanyStampImage_MakesItUnverified()
     {
         using var f = new LicenseFixture();
         var (doc, authority) = Registered(f);
         GisoFile.Save(_path, doc);
 
-        Edit(meta => meta["contractor"]![slot]!["data"] = Convert.ToBase64String([66, 66, 66]));
+        Edit(meta => meta["contractor"]!["stamp"]!["data"] = Convert.ToBase64String([66, 66, 66]));
+
+        Assert.Equal(DrawingLicenseState.Unverified, Reopen(authority));
+    }
+
+    [Fact]
+    public void SwappingTheInspectorStampImage_MakesItUnverified()
+    {
+        using var f = new LicenseFixture();
+        var (doc, authority) = Registered(f);
+        GisoFile.Save(_path, doc);
+
+        Edit(meta => meta["inspectorStamp"]!["data"] = Convert.ToBase64String([66, 66, 66]));
+
+        Assert.Equal(DrawingLicenseState.Unverified, Reopen(authority));
+    }
+
+    /// <summary>
+    /// گذاشتن تصویر مهر اتحادیه در فایل با ویرایشگر متن، بی‌آنکه لایسنسی آن را زده باشد.
+    /// </summary>
+    [Fact]
+    public void AUnionStampWithoutAnEndorsement_MakesItUnverified()
+    {
+        using var f = new LicenseFixture();
+        var (doc, authority) = Registered(f);
+        doc.Metadata.UnionStamp = f.UnionStamp;
+        GisoFile.Save(_path, doc);
+
+        Assert.Equal(DrawingLicenseState.Unverified, Reopen(authority));
+    }
+
+    /// <summary>برداشتن رکورد مهر بازرس ولی نگه داشتن تصویرش.</summary>
+    [Fact]
+    public void RemovingAnEndorsementButKeepingTheImage_MakesItUnverified()
+    {
+        using var f = new LicenseFixture();
+        var (doc, authority) = Registered(f);
+        GisoFile.Save(_path, doc);
+
+        Edit(meta =>
+        {
+            var list = meta["registration"]!["endorsements"]!.AsArray();
+            list.RemoveAt(1);
+        });
 
         Assert.Equal(DrawingLicenseState.Unverified, Reopen(authority));
     }
@@ -209,7 +283,7 @@ public class RegisteredFileTests : IDisposable
                      LicensePolicy.DecideExport(authority.Status, state, null).Verdict);
 
         var ex = Assert.Throws<LicenseException>(() => authority.Register(new RegistrationRequest(
-            meta.DrawingNumber, meta.OwnerAddress, f.CompanyStamp, null, LicenseFixture.Network()),
+            meta.DrawingNumber, meta.OwnerAddress, null, null, f.CompanyStamp, LicenseFixture.Network()),
             LicenseFixture.T0.AddDays(1)));
         Assert.Contains("قبلاً ثبت شده", ex.Message);
     }

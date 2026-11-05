@@ -112,6 +112,10 @@ public sealed class UsageLedger
     public int CountFor(Guid licenseId) => _entries.Count(e => e.LicenseId == licenseId);
 
     /// <summary>آیا این شماره‌ی نقشه قبلاً در این دفتر ثبت شده است؟</summary>
+    /// <summary>آیا این مشتری برای این ثبت (ثبت خودش یا مهر روی نقشه‌ی دیگری) توکن داده؟</summary>
+    public bool ContainsRegistration(Guid registrationId) =>
+        _entries.Any(e => e.RegistrationId == registrationId);
+
     public bool ContainsNumber(string drawingNumber) =>
         _entries.Any(e => string.Equals(e.DrawingNumber, drawingNumber, StringComparison.Ordinal));
 

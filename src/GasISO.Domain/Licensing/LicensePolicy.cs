@@ -68,12 +68,17 @@ public enum DrawingLicenseState
     /// <summary>زیر لایسنس ساخته شده ولی هنوز ثبت (خروجی اول) نشده.</summary>
     Unregistered,
 
-    /// <summary>ثبت‌شده و مُهرش درست است.</summary>
+    /// <summary>ثبت‌شده‌ی خود این مشتری و مُهرهایش درست است.</summary>
     Registered,
 
     /// <summary>
-    /// گواهی ثبت دارد ولی مُهرش با این مشتری نمی‌خواند — نقشه‌ی شرکت دیگر یا
-    /// فایل دستکاری‌شده. از بیرون این دو قابل تشخیص نیستند و رفتار هر دو یکی است.
+    /// ثبت سالمِ مشتری دیگر — فایلی که شرکت برای اتحادیه یا بازرس فرستاده.
+    /// نقشه و مهرهای دیگران قفل است؛ فقط مهر نقش‌های خودم را می‌شود اضافه کرد.
+    /// </summary>
+    Received,
+
+    /// <summary>
+    /// گواهی ثبت یا یکی از مهرها دستکاری شده — فقط‌خواندنی، بی‌خروجی.
     /// </summary>
     Unverified
 }
@@ -114,8 +119,8 @@ public static class LicensePolicy
         LicenseState.NotYetValid => "دوره‌ی این لایسنس هنوز شروع نشده است.",
         LicenseState.Expired => "مهلت لایسنس تمام شده است. برای تمدید با پشتیبانی تماس بگیرید.",
         LicenseState.QuotaExhausted =>
-            "سهمیه‌ی نقشه‌ی این دوره تمام شده است. نقشه‌های ثبت‌شده هنوز ویرایش و چاپ " +
-            "می‌شوند؛ برای ثبت نقشه‌ی تازه، لایسنس را تمدید کنید.",
+            "توکن‌های این دوره تمام شده است. نقشه‌های ثبت‌شده هنوز ویرایش و چاپ " +
+            "می‌شوند؛ برای ثبت یا مهر نقشه‌ی تازه، لایسنس را تمدید کنید.",
         LicenseState.WrongMachine =>
             "این لایسنس برای رایانه‌ی دیگری صادر شده است. " +
             "برای انتقال لایسنس با پشتیبانی تماس بگیرید.",
@@ -144,14 +149,20 @@ public static class LicensePolicy
                 "این نقشه پیش از فعال شدن لایسنس ساخته شده و فقط‌خواندنی است.");
 
         if (drawing == DrawingLicenseState.Unverified)
-            return new(ExportVerdict.Blocked,
-                "ثبت این نقشه با لایسنس شما تأیید نمی‌شود — یا متعلق به شرکت دیگری " +
-                "است یا فایلش پس از ثبت دستکاری شده. فقط‌خواندنی باز شده است.");
+            return new(ExportVerdict.Blocked, UnverifiedReason);
+
+        // نقشه‌ی دریافتی را می‌شود چاپ کرد؛ زدن مهر جداست و توکنش را همان‌جا می‌دهد.
+        if (drawing == DrawingLicenseState.Received)
+            return status.CanReExport
+                ? new(ExportVerdict.Allowed)
+                : new(ExportVerdict.Blocked, Describe(status.State));
 
         if (drawing == DrawingLicenseState.Unregistered)
         {
             if (!status.CanRegister)
                 return new(ExportVerdict.Blocked, Describe(status.State));
+            if (status.License is { CanDraw: false } noCompany)
+                return new(ExportVerdict.Blocked, NoCompanyRole(noCompany));
             return new(ExportVerdict.RequiresRegistration);
         }
 
@@ -161,6 +172,9 @@ public static class LicensePolicy
 
         if (change is { ExceedsLimit: true })
         {
+            if (status.License is { CanDraw: false } noCompany)
+                return new(ExportVerdict.Blocked, NoCompanyRole(noCompany), change);
+
             if (!status.CanRegister)
                 return new(ExportVerdict.Blocked,
                     $"این نقشه {change.Percent}٪ نسبت به نسخه‌ی ثبت‌شده تغییر کرده و باید " +
@@ -185,9 +199,12 @@ public static class LicensePolicy
     /// </remarks>
     public static IReadOnlyList<string> RegistrationProblems(
         License license, string? drawingNumber, string? ownerAddress,
-        EmbeddedImage? companyStamp, EmbeddedImage? unionStamp, GasNetwork network)
+        EmbeddedImage? companyStamp, GasNetwork network)
     {
         var problems = new List<string>();
+
+        if (!license.CanDraw)
+            problems.Add(NoCompanyRole(license));
 
         if (string.IsNullOrWhiteSpace(drawingNumber))
             problems.Add("شماره‌ی نقشه (از نظام مهندسی) وارد نشده است.");
@@ -198,16 +215,22 @@ public static class LicensePolicy
         var company = StampHash.Of(companyStamp);
         if (company is null)
             problems.Add("مهر و امضای شرکت مجری بارگذاری نشده است.");
-        else if (!license.AllowsStamp(company, StampKind.Company))
+        else if (license.CanDraw && !license.AllowsStamp(company, StampKind.Company))
             problems.Add("این مهر شرکت در لایسنس شما ثبت نشده است.");
-
-        var union = StampHash.Of(unionStamp);
-        if (union is not null && !license.AllowsStamp(union, StampKind.Union))
-            problems.Add("این مهر اتحادیه در لایسنس شما ثبت نشده است.");
 
         if (network.Pipes.Count == 0)
             problems.Add("نقشه هیچ لوله‌ای ندارد.");
 
         return problems;
     }
+
+    public const string UnverifiedReason =
+        "گواهی ثبت یا یکی از مهرهای این نقشه تأیید نمی‌شود — فایل پس از ثبت " +
+        "دستکاری شده است. فقط‌خواندنی باز شده است.";
+
+    /// <summary>پیام لایسنسی که نقش شرکت ندارد و نقشه می‌خواهد بکشد یا ثبت کند.</summary>
+    public static string NoCompanyRole(License license) =>
+        $"لایسنس شما نقش «شرکت» ندارد (نقش‌ها: {StampRoles.Describe(license.Roles)}). " +
+        "کشیدن و ثبت نقشه فقط با نقش شرکت است؛ شما نقشه‌ای را که برایتان فرستاده‌اند " +
+        "باز می‌کنید و مهر خودتان را می‌زنید.";
 }

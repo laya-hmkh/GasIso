@@ -50,6 +50,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private readonly ContractorInfo _contractor;
     private readonly ContractorDirectory _contractorDirectory;
+
+    /// <summary>«مهرهای من» — مهر بازرس و اتحادیه‌ی این رایانه.</summary>
+    private readonly OwnStampBook _ownStamps;
     private readonly PersianText _persian = new();
     private readonly SheetExporter _exporter;
 
@@ -69,6 +72,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private static string ContractorPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "GasISO", "contractor.json");
+
+    /// <summary>مهرهای بازرس و اتحادیه‌ی این رایانه.</summary>
+    private static string OwnStampsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "GasISO", "my-stamps.json");
 
     /// <summary>دفترچه‌ی شرکت‌های مجری — چند شرکت، قابل بازیابی با کد.</summary>
     private static string ContractorDirectoryPath => Path.Combine(
@@ -149,6 +157,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         _contractor = ContractorInfo.Load(ContractorPath);
         _contractorDirectory = ContractorDirectory.Load(ContractorDirectoryPath);
+        _ownStamps = OwnStampBook.Load(OwnStampsPath);
         _exporter = new SheetExporter(new SheetRenderer(_persian));
 
         _license = new LicenseService();
@@ -1196,8 +1205,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnContractorForm(object sender, RoutedEventArgs e)
     {
+        // مهر شرکت فقط با نقش «شرکت» (یا پیش از نصب لایسنس، برای ساخت درخواست).
+        string? stampLock = _license.MayUpload(StampKind.Company)
+            ? null
+            : "لایسنس شما نقش «شرکت» ندارد و مهر شرکت را نمی‌توانید بارگذاری یا عوض کنید.";
         var dialog = new ContractorDialog(_contractor, _contractorDirectory,
-                                          frozenSince: _metadata.Registration?.RegisteredAtUtc) { Owner = this };
+                                          frozenSince: _metadata.Registration?.RegisteredAtUtc,
+                                          stampLock: stampLock) { Owner = this };
         bool confirmed = dialog.ShowDialog() == true;
 
         // دفترچه در هر حال نوشته می‌شود: «حذف شرکت» تأیید جداگانه‌ی خودش را
@@ -1446,6 +1460,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var confirm = new RegisterDialog(_metadata, _contractor, status.Remaining, status.Quota) { Owner = this };
         if (confirm.ShowDialog() != true) return false;
 
+        // مهر بازرس و اتحادیه‌ی بی‌رکورد روی سند (از فایل‌های پیش از نقش‌ها) پس از
+        // ثبت «دستکاری» شمرده می‌شد؛ کنار گذاشته می‌شوند و مهر بازرس، اگر لایسنس
+        // نقشش را دارد، پس از ثبت درست زده می‌شود.
+        var pendingInspector = _metadata.InspectorStamp;
+        var pendingUnion = _metadata.UnionStamp;
+        _metadata.InspectorStamp = new EmbeddedImage();
+        _metadata.UnionStamp = new EmbeddedImage();
+
         DrawingRegistration registration;
         try
         {
@@ -1454,6 +1476,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch (LicenseException ex)
         {
             Log.Warning(ex, "Registration failed");
+            _metadata.InspectorStamp = pendingInspector;
+            _metadata.UnionStamp = pendingUnion;
             Msg.Show(ex.Message, "ثبت نقشه", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
@@ -1464,7 +1488,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _metadata.DrawingNumber = registration.DrawingNumber;
         _metadata.OwnerAddress = registration.OwnerAddress;
         _metadata.Contractor = _contractor.Snapshot();
+        _metadata.DrawingNumberLocked = true;
+        _metadata.LocationLocked = true;
         MarkMetadataChanged();
+
+        // مهر بازرسِ همین شرکت: رایگان، چون توکن این نقشه همین حالا داده شد.
+        if (!pendingInspector.IsEmpty && _license.StampableKinds(_metadata).Contains(StampKind.Inspector))
+        {
+            try
+            {
+                _license.Endorse(_metadata, StampKind.Inspector, pendingInspector,
+                                 _metadata.InspectorName, _metadata.InspectorCode);
+            }
+            catch (LicenseException ex)
+            {
+                Log.Information(ex, "Pending inspector stamp not endorsed");
+            }
+        }
 
         // فوری روی دیسک — توکن مصرف شده و گواهی‌اش نباید فقط در حافظه بماند.
         if (!Save(asNew: false))
@@ -1479,6 +1519,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         UpdateLicenseState();
         StatusText = Loc.T("Status.Registered", Bidi.Ltr(registration.DrawingNumber), _license.Status.Remaining);
+
+        // شرکتی که نقش بازرس هم دارد: پیشنهاد زدن مهر بازرس، بی‌توکن تازه.
+        if (_license.StampableKinds(_metadata) is { Count: > 0 } kinds &&
+            Msg.Show(
+                "نقشه ثبت شد.\n\nلایسنس شما نقش " + string.Join(" و ", kinds.Select(k => StampRoles.Name(k))) +
+                " را هم دارد. همین حالا مهرش را بزنید؟ توکن تازه‌ای مصرف نمی‌شود.",
+                "ثبت نقشه", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+            ShowStampDialog();
         return true;
     }
 
@@ -1497,7 +1545,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         var answer = Msg.Show(
             decision.Reason + "\n\n" +
             "برای خروجی باید به‌عنوان نقشه‌ی تازه ثبت شود: شماره‌ی تازه از نظام مهندسی، " +
-            "و یک نقشه از سهمیه‌ی لایسنس.\n\n" +
+            "و یک توکن از لایسنس.\n\n" +
             "نسخه‌ی ثبت‌شده‌ی قبلی دست‌نخورده می‌ماند و این نقشه در فایل جداگانه‌ای ذخیره " +
             "می‌شود. ادامه می‌دهید؟",
             "نقشه‌ی تازه", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
@@ -1509,9 +1557,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // جدا کردن پیش از ذخیره، تا فایل تازه هرگز گواهی ثبتِ قدیمی را حمل نکند.
         var registration = _metadata.Registration;
         var frozen = _metadata.Contractor;
+        var (union, inspector, numberLocked) =
+            (_metadata.UnionStamp, _metadata.InspectorStamp, _metadata.DrawingNumberLocked);
         _metadata.Registration = null;
         _metadata.Contractor = null;
         _metadata.DrawingNumber = null;
+        _metadata.DrawingNumberLocked = false;
+        // مهرهای اتحادیه و بازرس مال نقشه‌ی قبلی‌اند؛ نقشه‌ی تازه دوباره مهر می‌خورد.
+        // موقعیت و کروکی همان ملک‌اند و قفل می‌مانند.
+        _metadata.UnionStamp = new EmbeddedImage();
+        _metadata.InspectorStamp = new EmbeddedImage();
         _metadata.CreatedUnderCustomer = _license.Status.License?.CustomerId;
         _currentPath = null;
 
@@ -1521,6 +1576,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _metadata.Registration = registration;
             _metadata.Contractor = frozen;
             _metadata.DrawingNumber = previousNumber;
+            (_metadata.UnionStamp, _metadata.InspectorStamp, _metadata.DrawingNumberLocked) =
+                (union, inspector, numberLocked);
             _currentPath = previousPath;
             UpdateLicenseState();
             return;
@@ -1573,9 +1630,78 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnLicense(object sender, RoutedEventArgs e) => ShowLicenseWindow();
 
+    // ==================== زدن مهر ====================
+
+    private void OnStamp(object sender, RoutedEventArgs e) => ShowStampDialog();
+
+    /// <summary>
+    /// زدن مهر بازرس یا اتحادیه روی نقشه‌ی ثبت‌شده — خودی یا دریافتی — و ذخیره‌ی فوری.
+    /// </summary>
+    /// <remarks>
+    /// مهر یک توکن از لایسنس زننده می‌برد (مگر این مشتری توکن همین نقشه را قبلاً
+    /// داده باشد) و رکوردش داخل فایل نقشه است؛ پس مثل ثبت، فایل همان لحظه ذخیره
+    /// می‌شود تا توکن بی‌گواهی نسوزد.
+    /// </remarks>
+    private void ShowStampDialog()
+    {
+        _license.Refresh();
+        string? why =
+            !_license.LicenseAllowsEditing ? LicensePolicy.Describe(_license.Status.State)
+            : _metadata.Registration is null
+                ? "این نقشه هنوز ثبت نشده است. مهر بازرس و اتحادیه روی نقشه‌ی ثبت‌شده زده می‌شود؛ " +
+                  "شرکت مجری با اولین خروجی آن را ثبت می‌کند."
+            : _license.Classify(_metadata) == DrawingLicenseState.Unverified ? LicensePolicy.UnverifiedReason
+            : _license.StampableKinds(_metadata).Count == 0
+                ? "مهری برای زدن نمانده است: یا مهر نقش‌های شما قبلاً روی این نقشه زده شده، " +
+                  $"یا لایسنس شما نقش بازرس یا اتحادیه ندارد (نقش‌ها: {StampRoles.Describe(_license.Status.License!.Roles)})."
+            : null;
+        if (why is not null)
+        {
+            Msg.Show(why, "زدن مهر", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new StampDialog(_license, _metadata, _ownStamps, SaveOwnStamps) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.Stamp is not { } stamp) return;
+
+        try
+        {
+            _license.Endorse(_metadata, dialog.Kind, stamp.Image, dialog.InspectorName, dialog.InspectorCode);
+        }
+        catch (LicenseException ex)
+        {
+            Log.Warning(ex, "Stamping failed");
+            Msg.Show(ex.Message, "زدن مهر", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        MarkMetadataChanged();
+        if (!Save(asNew: false))
+            Msg.Show(
+                "مهر زده شد ولی ذخیره‌ی فایل ناموفق بود.\n\n" +
+                "حتماً همین حالا با «ذخیره با نام دیگر» آن را ذخیره کنید؛ رکورد مهر فقط داخل فایل نقشه است.",
+                "زدن مهر", MessageBoxButton.OK, MessageBoxImage.Error);
+
+        UpdateLicenseState();
+        StatusText = Loc.T("Status.Stamped", Loc.T("Stamp.Kind." + dialog.Kind), _license.Status.Remaining);
+    }
+
+    private void SaveOwnStamps()
+    {
+        try
+        {
+            _ownStamps.Save(OwnStampsPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning(ex, "Saving own stamps failed");
+        }
+    }
+
     private void ShowLicenseWindow()
     {
-        var window = new LicenseWindow(_license, _contractor, _contractorDirectory) { Owner = this };
+        var window = new LicenseWindow(_license, _contractor, _contractorDirectory,
+                                       _ownStamps, OwnStampsPath) { Owner = this };
         window.ShowDialog();
         if (!window.Installed) return;
 

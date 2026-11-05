@@ -25,7 +25,6 @@ public partial class ProjectDialog : Window
     private EmbeddedImage _siteSketch;
     private readonly EmbeddedImage _planImage;
     private readonly EmbeddedImage _approverStamp;
-    private readonly EmbeddedImage _inspectorStamp;
 
     /// <summary>مجموع ظرفیت مصرف‌کننده‌های نقشه — یکی از دو ورودی انتخاب نوع کنتور.</summary>
     private readonly double _totalDemandM3H;
@@ -35,6 +34,15 @@ public partial class ProjectDialog : Window
 
     /// <summary>نقشه ثبت شده؟ آن‌وقت شماره و آدرس منجمدند.</summary>
     private readonly bool _frozen;
+
+    /// <summary>شماره‌ی نقشه از اولین تأیید قفل است — ثبت‌شده یا نه.</summary>
+    private readonly bool _numberLocked;
+
+    /// <summary>موقعیت و کروکی از اولین تأیید قفل‌اند — ثبت‌شده یا نه.</summary>
+    private readonly bool _locationLocked;
+
+    /// <summary>مهر بازرس زده شده؟ آن‌وقت نام و کد بازرس هم زیر مُهرند.</summary>
+    private readonly bool _inspectorStamped;
 
     /// <param name="totalDemandM3H">
     /// مجموع ظرفیت مصرف‌کننده‌ها، از خود نقشه. برای نمایش زنده‌ی نوع کنتور لازم
@@ -51,12 +59,14 @@ public partial class ProjectDialog : Window
         _meta = meta;
         _totalDemandM3H = totalDemandM3H;
         _frozen = meta.Registration is not null;
+        _numberLocked = _frozen || meta.DrawingNumberLocked;
+        _locationLocked = _frozen || meta.LocationLocked;
+        _inspectorStamped = meta.Registration?.EndorsementOf(Domain.Licensing.StampKind.Inspector) is not null;
 
         _ownerSignature = meta.OwnerSignature.Copy();
         _siteSketch = meta.SiteSketch.Copy();
         _planImage = meta.PlanImage.Copy();
         _approverStamp = meta.ApproverStamp.Copy();
-        _inspectorStamp = meta.InspectorStamp.Copy();
 
         OwnerBox.Text = meta.OwnerName ?? "";
         AddressBox.Text = meta.OwnerAddress ?? "";
@@ -77,12 +87,15 @@ public partial class ProjectDialog : Window
         InspectorBox.Text = meta.InspectorName ?? "";
         InspectorCodeBox.Text = meta.InspectorCode ?? "";
 
-        // فیلدهای ۲۴ و ۲۵ — هر کدام یک جایگاه واحد «مهر و امضا»، همان‌طور که
-        // روی برگه هم یک کادر بیشتر ندارند.
+        // فیلد ۲۴ — یک جایگاه واحد «مهر و امضا»، همان‌طور که روی برگه هم یک کادر
+        // بیشتر ندارد. مهر بازرس (فیلد ۲۵) اینجا بارگذاری نمی‌شود: آن را خود بازرس
+        // با لایسنس خودش و فرمان «زدن مهر…» روی نقشه‌ی ثبت‌شده می‌زند.
         ApprovalImages.Children.Add(
             new ImagePicker("مهر و امضای تأییدکننده", _approverStamp));
-        ApprovalImages.Children.Add(
-            new ImagePicker("مهر و امضای بازرس", _inspectorStamp));
+        InspectorStampNote.Text = meta.Registration?.EndorsementOf(Domain.Licensing.StampKind.Inspector) is { } e
+            ? $"مهر بازرس زده شده است ({e.CustomerName}، {Licensing.LicenseService.Jalali(e.AtUtc)}). " +
+              "نام و کد بازرس همراه آن مُهر شده‌اند و قابل تغییر نیستند."
+            : "مهر بازرس پس از ثبت نقشه با «مشخصات ‹ زدن مهر…» زده می‌شود — فقط با لایسنسی که نقش «بازرس» دارد.";
 
         // فیلدهای ۶/۲۰، ۷ و تصویر پلان
         RefreshImageSlots();
@@ -127,12 +140,21 @@ public partial class ProjectDialog : Window
     /// </remarks>
     private void ShowLocks(string? readOnlyReason)
     {
-        foreach (var box in new[] { DrawingNoBox, AddressBox })
+        Freeze(AddressBox, _frozen, "این نقشه ثبت شده و آدرس ملک قابل تغییر نیست.");
+        Freeze(DrawingNoBox, _numberLocked,
+            "شماره‌ی نقشه قفل است و به هیچ وجه تغییر نمی‌کند. برای شماره‌ی دیگر، نقشه‌ی تازه بسازید.");
+        Freeze(InspectorBox, _inspectorStamped, "نام بازرس همراه مهرش مُهر شده است.");
+        Freeze(InspectorCodeBox, _inspectorStamped, "کد بازرس همراه مهرش مُهر شده است.");
+
+        // موقعیت و کروکی: پس از اولین انتخاب و تأیید، کروکی تازه = نقشه‌ی تازه.
+        if (_locationLocked)
         {
-            box.IsReadOnly = _frozen;
-            box.Background = _frozen ? System.Windows.Media.Brushes.WhiteSmoke
-                                     : System.Windows.Media.Brushes.White;
-            box.ToolTip = _frozen ? "این نقشه ثبت شده و این فیلد قابل تغییر نیست." : null;
+            const string why = "موقعیت و کروکی این نقشه قفل است. برای موقعیت یا کروکی دیگر، نقشه‌ی تازه بسازید.";
+            Freeze(LocationLinkBox, true, why);
+            PickOnMapButton.IsEnabled = false;
+            ClearLocation.IsEnabled = false;
+            LocationLockNote.Text = why;
+            LocationLockNote.Visibility = Visibility.Visible;
         }
 
         OkButton.IsEnabled = readOnlyReason is null;
@@ -140,8 +162,10 @@ public partial class ProjectDialog : Window
         string? text = readOnlyReason
             ?? (_meta.Registration is { } reg
                 ? $"این نقشه در {Licensing.LicenseService.Jalali(reg.RegisteredAtUtc)} ثبت شده است. " +
-                  "شماره‌ی نقشه، آدرس ملک و مهرهای مجری قابل تغییر نیستند."
-                : null);
+                  "شماره‌ی نقشه، آدرس ملک، موقعیت، کروکی و مهرهای مجری قابل تغییر نیستند."
+                : _numberLocked
+                    ? "شماره‌ی نقشه قفل است؛ برای شماره‌ی دیگر نقشه‌ی تازه بسازید."
+                    : null);
 
         LockBanner.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         if (text is null) return;
@@ -154,6 +178,38 @@ public partial class ProjectDialog : Window
         LockBanner.BorderBrush = new System.Windows.Media.SolidColorBrush(color);
         LockBanner.Background = new System.Windows.Media.SolidColorBrush(
             System.Windows.Media.Color.FromArgb(0x14, color.R, color.G, color.B));
+    }
+
+    private static void Freeze(TextBox box, bool frozen, string reason)
+    {
+        box.IsReadOnly = frozen;
+        box.Background = frozen ? System.Windows.Media.Brushes.WhiteSmoke : System.Windows.Media.Brushes.White;
+        box.ToolTip = frozen ? reason : null;
+    }
+
+    /// <summary>
+    /// پرسش قفل پیش از اولین تأییدِ شماره و موقعیت/کروکی. پیش‌فرض «نه» — قفل
+    /// برگشت ندارد.
+    /// </summary>
+    /// <returns>کدام قفل‌ها باید روی سند بنشینند؛ <c>null</c> یعنی کاربر پشیمان شد.</returns>
+    private (bool Number, bool Location)? ConfirmLocks()
+    {
+        bool number = !_numberLocked && Trimmed(DrawingNoBox.Text) is not null;
+        bool location = !_locationLocked && (_location.HasValue || !_siteSketch.IsEmpty);
+        if (!number && !location) return (false, false);
+
+        var lines = new List<string>();
+        if (number)
+            lines.Add("شماره‌ی نقشه:\n   " + Trimmed(DrawingNoBox.Text) +
+                      "\n   پس از تأیید به هیچ وجه قابل تغییر نیست؛ شماره‌ی دیگر یعنی نقشه‌ی تازه.");
+        if (location)
+            lines.Add("موقعیت و کروکی محل:\n   پس از تأیید قابل تغییر نیستند؛ موقعیت یا کروکی " +
+                      "دیگر یعنی نقشه‌ی تازه.");
+
+        var answer = Msg.Show(
+            string.Join("\n\n", lines) + "\n\nدرست وارد شده‌اند و قفل شوند؟",
+            "قفل مشخصات نقشه", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        return answer == MessageBoxResult.Yes ? (number, location) : null;
     }
 
     // ==================== گزینه‌های تیک‌دار ====================
@@ -281,7 +337,10 @@ public partial class ProjectDialog : Window
     {
         ImageSlots.Children.Clear();
         ImageSlots.Children.Add(new ImagePicker("مهر و امضای مالک", _ownerSignature));
-        ImageSlots.Children.Add(new ImagePicker("کروکی محل", _siteSketch));
+        var sketch = new ImagePicker("کروکی محل", _siteSketch);
+        if (_locationLocked)
+            sketch.Lock("کروکی این نقشه قفل است. برای کروکی دیگر، نقشه‌ی تازه بسازید.");
+        ImageSlots.Children.Add(sketch);
         ImageSlots.Children.Add(new ImagePicker("تصویر پلان", _planImage));
     }
 
@@ -364,6 +423,9 @@ public partial class ProjectDialog : Window
 
     private void OnOk(object sender, RoutedEventArgs e)
     {
+        // پرسش قفل پیش از نوشتن هر چیزی: «نه» دیالوگ را باز نگه می‌دارد تا اصلاح شود.
+        if (ConfirmLocks() is not { } locks) return;
+
         _meta.OwnerName = Trimmed(OwnerBox.Text);
         // فیلدهای منجمد حتی اگر کادرشان به هر دلیلی عوض شده باشد نوشته نمی‌شوند —
         // نگهبان دوم پشت IsReadOnly.
@@ -373,12 +435,19 @@ public partial class ProjectDialog : Window
         _meta.UnitCount = ParseInt(UnitsBox.Text);
         _meta.HeatedAreaM2 = ParseDouble(HeatedBox.Text);
         _meta.TotalAreaM2 = ParseDouble(TotalBox.Text);
-        if (!_frozen) _meta.DrawingNumber = Trimmed(DrawingNoBox.Text);
+        if (!_numberLocked)
+        {
+            _meta.DrawingNumber = Trimmed(DrawingNoBox.Text);
+            if (locks.Number) _meta.DrawingNumberLocked = true;
+        }
         _meta.BankReceiptNumber = Trimmed(ReceiptBox.Text);
         _meta.ApprovalDate = Trimmed(ApprovalDateBox.Text);
         _meta.ApproverName = Trimmed(ApproverBox.Text);
-        _meta.InspectorName = Trimmed(InspectorBox.Text);
-        _meta.InspectorCode = Trimmed(InspectorCodeBox.Text);
+        if (!_inspectorStamped)
+        {
+            _meta.InspectorName = Trimmed(InspectorBox.Text);
+            _meta.InspectorCode = Trimmed(InspectorCodeBox.Text);
+        }
 
         _meta.Installation = ConcealedRadio.IsChecked == true ? InstallationType.Concealed
                            : ExposedRadio.IsChecked == true ? InstallationType.Exposed
@@ -391,14 +460,17 @@ public partial class ProjectDialog : Window
         _meta.RequiredAppliances = ReadApplianceChoices();
         _meta.MeterTypeOverride = (MeterTypeBox.SelectedItem as ComboBoxItem)?.Tag as string;
 
-        _meta.Location = _location;
+        if (!_locationLocked)
+        {
+            _meta.Location = _location;
+            _meta.SiteSketch = _siteSketch;
+            if (locks.Location) _meta.LocationLocked = true;
+        }
 
         // تصویرها تازه اینجا روی سند می‌نشینند.
         _meta.OwnerSignature = _ownerSignature;
-        _meta.SiteSketch = _siteSketch;
         _meta.PlanImage = _planImage;
         _meta.ApproverStamp = _approverStamp;
-        _meta.InspectorStamp = _inspectorStamp;
 
         DialogResult = true;
     }

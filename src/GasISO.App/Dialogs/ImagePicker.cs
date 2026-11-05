@@ -14,6 +14,8 @@ public sealed class ImagePicker : StackPanel
 {
     private readonly EmbeddedImage _target;
     private readonly TextBlock _status;
+    private readonly Button _browse;
+    private readonly Button _clear;
 
     public ImagePicker(string caption, EmbeddedImage target)
     {
@@ -27,11 +29,11 @@ public sealed class ImagePicker : StackPanel
             VerticalAlignment = VerticalAlignment.Center
         });
 
-        var browse = new Button { Content = "انتخاب…", Padding = new Thickness(10, 3, 10, 3) };
+        var browse = _browse = new Button { Content = "انتخاب…", Padding = new Thickness(10, 3, 10, 3) };
         browse.Click += OnBrowse;
         Children.Add(browse);
 
-        var clear = new Button
+        var clear = _clear = new Button
         {
             Content = "حذف",
             Padding = new Thickness(10, 3, 10, 3),
@@ -51,6 +53,21 @@ public sealed class ImagePicker : StackPanel
         Children.Add(_status);
 
         UpdateStatus();
+    }
+
+    /// <summary>
+    /// قفل کردن انتخاب و حذف، با دلیلی که روی هر دو دکمه دیده می‌شود — برای کروکیِ
+    /// قفل‌شده یا مهری که نقشش در لایسنس نیست.
+    /// </summary>
+    /// <summary>پس از انتخاب یا حذف تصویر.</summary>
+    public event EventHandler? Changed;
+
+    public void Lock(string reason)
+    {
+        _browse.IsEnabled = false;
+        _clear.IsEnabled = false;
+        ToolTipService.SetShowOnDisabled(this, true);
+        ToolTip = reason;
     }
 
     private void OnBrowse(object sender, RoutedEventArgs e)
@@ -74,6 +91,7 @@ public sealed class ImagePicker : StackPanel
         _target.Data = loaded.Data;
         _target.FileName = loaded.FileName;
         UpdateStatus();
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnClear(object sender, RoutedEventArgs e)
@@ -81,6 +99,7 @@ public sealed class ImagePicker : StackPanel
         _target.Data = null;
         _target.FileName = null;
         UpdateStatus();
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private void UpdateStatus() =>

@@ -49,6 +49,7 @@ internal sealed class LicenseFixture : IDisposable
 
     public EmbeddedImage CompanyStamp { get; } = EmbeddedImage.FromBytes([1, 2, 3, 4, 5], "company.png");
     public EmbeddedImage UnionStamp { get; } = EmbeddedImage.FromBytes([9, 8, 7, 6], "union.png");
+    public EmbeddedImage InspectorStamp { get; } = EmbeddedImage.FromBytes([4, 4, 2, 2], "inspector.png");
 
     public LicenseFixture()
     {
@@ -56,24 +57,38 @@ internal sealed class LicenseFixture : IDisposable
         PublicKey.ImportSubjectPublicKeyInfo(IssuerKey.ExportSubjectPublicKeyInfo(), out _);
     }
 
+    public const int Days = 30;
+    public const int Quota = 50;
+
+    /// <summary>نقش‌های پیش‌فرض صحنه: شرکتی که با بازرس کار می‌کند.</summary>
+    public const LicenseRole CompanyRoles = LicenseRole.Company | LicenseRole.Inspector;
+
     public License NewLicense(
-        DateTime? from = null, int days = Plans.MonthlyDays, int quota = Plans.MonthlyDrawings,
-        string? machineId = null, Guid? customerId = null, bool withUnion = true) => new()
+        DateTime? from = null, int days = Days, int quota = Quota,
+        string? machineId = null, Guid? customerId = null,
+        LicenseRole roles = CompanyRoles, string name = "شرکت آزمون") => new()
     {
         LicenseId = Guid.NewGuid(),
         CustomerId = customerId ?? CustomerId,
-        CustomerName = "شرکت آزمون",
+        CustomerName = name,
         CompanyCode = "117",
         MachineId = machineId ?? MachineId,
         ValidFromUtc = from ?? T0,
         ValidUntilUtc = (from ?? T0).AddDays(days),
         DrawingQuota = quota,
+        Roles = roles,
         IssuedAtUtc = from ?? T0,
-        Stamps = withUnion
-            ? [new(StampHash.Of(CompanyStamp)!, StampKind.Company, "مهر"),
-               new(StampHash.Of(UnionStamp)!, StampKind.Union, "اتحادیه")]
-            : [new(StampHash.Of(CompanyStamp)!, StampKind.Company, "مهر")]
+        Stamps = StampsFor(roles)
     };
+
+    public List<LicensedStamp> StampsFor(LicenseRole roles)
+    {
+        var stamps = new List<LicensedStamp>();
+        if (roles.HasFlag(LicenseRole.Company)) stamps.Add(new(StampHash.Of(CompanyStamp)!, StampKind.Company, "مهر"));
+        if (roles.HasFlag(LicenseRole.Union)) stamps.Add(new(StampHash.Of(UnionStamp)!, StampKind.Union, "اتحادیه"));
+        if (roles.HasFlag(LicenseRole.Inspector)) stamps.Add(new(StampHash.Of(InspectorStamp)!, StampKind.Inspector, "بازرس"));
+        return stamps;
+    }
 
     public string Sign(License license) => LicenseCodec.Write(license, IssuerKey);
 
@@ -109,11 +124,30 @@ internal sealed class LicenseFixture : IDisposable
 
     public RegistrationRequest Request(GasNetwork network, string number = "1405-0001",
                                        string address = "کرمانشاه، بلوار بهشتی") =>
-        new(number, address, CompanyStamp, UnionStamp, network);
+        new(number, address, null, null, CompanyStamp, network);
 
-    public DrawingIdentity Identity(DrawingRegistration r) =>
-        new(r.DrawingNumber, r.OwnerAddress, CompanyStamp,
-            r.UnionStampSha256 is null ? null : UnionStamp);
+    /// <summary>هویت سند درست پس از ثبت (و مهرهایی که روی آن زده شده).</summary>
+    public DrawingIdentity Identity(DrawingRegistration r, string? inspectorDetails = null) =>
+        new(r.DrawingNumber, r.OwnerAddress, null, null,
+            CompanyStamp,
+            r.EndorsementOf(StampKind.Union) is null ? null : UnionStamp,
+            r.EndorsementOf(StampKind.Inspector) is null ? null : InspectorStamp,
+            inspectorDetails ?? r.EndorsementOf(StampKind.Inspector)?.Details);
+
+    /// <summary>
+    /// طرف دیگری با رایانه، مشتری و لایسنس خودش — ولی همان برنامه (همان کلید
+    /// عمومی و همان راز). مثلاً اتحادیه‌ای که فایل نقشه‌ی شرکت را می‌گیرد.
+    /// </summary>
+    public (OfflineLicenseAuthority Authority, Guid CustomerId) Party(
+        LicenseRole roles, string name, int quota = Quota)
+    {
+        var machine = new MachineFingerprint("guid-" + name, "board-" + name, "cpu-" + name).Id;
+        var customer = Guid.NewGuid();
+        var authority = new OfflineLicenseAuthority(PublicKey, machine, new MemoryLicenseStore(), Secret);
+        authority.Install(Sign(NewLicense(machineId: machine, customerId: customer, roles: roles,
+                                          name: name, quota: quota)), T0);
+        return (authority, customer);
+    }
 
     public void Dispose()
     {

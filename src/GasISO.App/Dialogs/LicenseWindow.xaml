@@ -27,18 +27,21 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
       <TextBlock Grid.Row="0" Text="مشتری" Foreground="#555" Margin="0,3" />
       <TextBlock Grid.Row="0" Grid.Column="1" x:Name="CustomerText" Margin="0,3" />
       <TextBlock Grid.Row="1" Text="دوره" Foreground="#555" Margin="0,3" />
       <TextBlock Grid.Row="1" Grid.Column="1" x:Name="PeriodText" Margin="0,3" />
-      <TextBlock Grid.Row="2" Text="نقشه‌ها" Foreground="#555" Margin="0,3" />
+      <TextBlock Grid.Row="2" Text="توکن‌ها" Foreground="#555" Margin="0,3" />
       <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,3">
         <TextBlock x:Name="QuotaText" />
         <ProgressBar x:Name="QuotaBar" Height="8" Margin="0,4,0,0" Maximum="1" />
       </StackPanel>
-      <TextBlock Grid.Row="3" Text="مهرهای ثبت‌شده" Foreground="#555" Margin="0,3" />
-      <TextBlock Grid.Row="3" Grid.Column="1" x:Name="StampsText" Margin="0,3" />
+      <TextBlock Grid.Row="3" Text="نقش‌ها" Foreground="#555" Margin="0,3" />
+      <TextBlock Grid.Row="3" Grid.Column="1" x:Name="RolesText" Margin="0,3" TextWrapping="Wrap" />
+      <TextBlock Grid.Row="4" Text="مهرهای ثبت‌شده" Foreground="#555" Margin="0,3" />
+      <TextBlock Grid.Row="4" Grid.Column="1" x:Name="StampsText" Margin="0,3" TextWrapping="Wrap" />
     </Grid>
 
     <TextBlock x:Name="DevWarning" Visibility="Collapsed" Foreground="#B00020" TextWrapping="Wrap"
@@ -60,7 +63,7 @@
     <!-- ==================== درخواست ==================== -->
     <TextBlock Text="فعال‌سازی، تمدید یا انتقال" FontWeight="Bold" />
     <TextBlock TextWrapping="Wrap" Foreground="#555" Margin="0,4,0,8"
-               Text="یک «فایل درخواست» بسازید و برای پشتیبانی بفرستید. فایل لایسنسی را که دریافت می‌کنید با «وارد کردن لایسنس» نصب کنید. مهرهای شرکت و اتحادیه از «مشخصات مجری» و دفترچه‌ی شرکت‌ها خوانده می‌شوند و فقط همان‌ها روی برگه چاپ خواهند شد." />
+               Text="نقش‌هایی را که لازم دارید تیک بزنید، یک «فایل درخواست» بسازید و برای پشتیبانی بفرستید؛ فایل لایسنسی را که دریافت می‌کنید با «وارد کردن لایسنس» نصب کنید. مهر شرکت از «مشخصات مجری» و دفترچه‌ی شرکت‌ها، و مهر بازرس و اتحادیه از «مهرهای من» خوانده می‌شود؛ فقط همین مهرها روی برگه چاپ خواهند شد." />
 
     <Grid>
       <Grid.ColumnDefinitions>
@@ -71,12 +74,24 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
-      <TextBlock Grid.Row="0" Text="نام شرکت" VerticalAlignment="Center" Margin="0,4" />
+      <TextBlock Grid.Row="0" Text="نام (شرکت / اتحادیه / بازرس)" TextWrapping="Wrap"
+                 VerticalAlignment="Center" Margin="0,4" />
       <TextBox Grid.Row="0" Grid.Column="1" x:Name="NameBox" Padding="4" Margin="0,4" />
       <TextBlock Grid.Row="1" Text="کد شرکت" VerticalAlignment="Center" Margin="0,4" />
       <TextBox Grid.Row="1" Grid.Column="1" x:Name="CodeBox" Padding="4" Margin="0,4" />
-      <TextBlock Grid.Row="2" Grid.Column="1" x:Name="RequestStampsText" Foreground="#555"
+      <TextBlock Grid.Row="2" Text="نقش‌های درخواستی" VerticalAlignment="Center" Margin="0,4" />
+      <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,4">
+        <Button DockPanel.Dock="Left" Content="مهرهای من…" Padding="10,3" Click="OnMyStamps"
+                ToolTip="بارگذاری مهر بازرس و اتحادیه‌ی این رایانه" />
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <CheckBox x:Name="RoleInspector" Content="بازرس" Margin="0,0,14,0" Checked="OnRolesChanged" Unchecked="OnRolesChanged" />
+          <CheckBox x:Name="RoleUnion" Content="اتحادیه" Margin="0,0,14,0" Checked="OnRolesChanged" Unchecked="OnRolesChanged" />
+          <CheckBox x:Name="RoleCompany" Content="شرکت" Checked="OnRolesChanged" Unchecked="OnRolesChanged" />
+        </StackPanel>
+      </DockPanel>
+      <TextBlock Grid.Row="3" Grid.Column="1" x:Name="RequestStampsText" Foreground="#555"
                  TextWrapping="Wrap" Margin="0,4" />
     </Grid>
 

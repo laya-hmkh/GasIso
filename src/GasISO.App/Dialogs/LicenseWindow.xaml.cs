@@ -17,16 +17,27 @@ public partial class LicenseWindow : Window
     private readonly LicenseService _license;
     private readonly ContractorInfo _contractor;
     private readonly ContractorDirectory _directory;
+    private readonly OwnStampBook _own;
+    private readonly string _ownPath;
 
     /// <summary>آیا در این پنجره لایسنسی نصب شد؟ پنجره‌ی اصلی باید وضعیتش را تازه کند.</summary>
     public bool Installed { get; private set; }
 
-    internal LicenseWindow(LicenseService license, ContractorInfo contractor, ContractorDirectory directory)
+    internal LicenseWindow(LicenseService license, ContractorInfo contractor, ContractorDirectory directory,
+                           OwnStampBook own, string ownPath)
     {
         InitializeComponent();
         _license = license;
         _contractor = contractor;
         _directory = directory;
+        _own = own;
+        _ownPath = ownPath;
+
+        // نقش‌های پیشنهادی: همان‌های لایسنس فعلی (تمدید)؛ وگرنه شرکت، که رایج‌ترین است.
+        var roles = license.Status.License?.Roles ?? LicenseRole.Company;
+        RoleInspector.IsChecked = roles.HasFlag(LicenseRole.Inspector);
+        RoleUnion.IsChecked = roles.HasFlag(LicenseRole.Union);
+        RoleCompany.IsChecked = roles.HasFlag(LicenseRole.Company);
 
         MachineIdBox.Text = license.MachineId;
         NameBox.Text = license.Status.License?.CustomerName ?? contractor.CompanyName ?? "";
@@ -47,7 +58,7 @@ public partial class LicenseWindow : Window
         (string title, Color color) = s.State switch
         {
             LicenseState.Active => ("لایسنس فعال است", Color.FromRgb(0x1E, 0x84, 0x49)),
-            LicenseState.QuotaExhausted => ("سهمیه‌ی نقشه تمام شده", Color.FromRgb(0xC2, 0x6A, 0x00)),
+            LicenseState.QuotaExhausted => ("توکن‌های لایسنس تمام شده", Color.FromRgb(0xC2, 0x6A, 0x00)),
             LicenseState.Missing => ("لایسنسی نصب نشده — حالت نمایش", Color.FromRgb(0x5D, 0x6D, 0x7E)),
             _ => ("لایسنس غیرفعال — حالت نمایش", Color.FromRgb(0xB0, 0x00, 0x20))
         };
@@ -65,9 +76,11 @@ public partial class LicenseWindow : Window
                 "بدون لایسنس ممکن نیست." + (s.Detail is null ? "" : "\n\n" + s.Detail),
             LicenseState.Active => s.DaysLeft(now) <= 3
                 ? $"فقط {s.DaysLeft(now)} روز تا پایان دوره مانده — برای تمدید درخواست بفرستید."
-                : "ثبت نقشه‌ی تازه و خروجی گرفتن ممکن است.",
+                : s.License is { CanDraw: true }
+                    ? "ثبت نقشه‌ی تازه، زدن مهر و خروجی گرفتن ممکن است. هر نقشه‌ای که ثبت کنید یا مهر بزنید یک توکن."
+                    : "نقشه‌هایی را که برایتان فرستاده‌اند باز کنید و مهر خودتان را بزنید — هر نقشه یک توکن.",
             LicenseState.QuotaExhausted =>
-                "نقشه‌های ثبت‌شده هنوز ویرایش و دوباره چاپ می‌شوند، ولی نقشه‌ی تازه‌ای ثبت نمی‌شود.",
+                "نقشه‌های ثبت‌شده هنوز ویرایش و دوباره چاپ می‌شوند، ولی نقشه‌ی تازه‌ای ثبت یا مهر نمی‌شود.",
             _ => LicensePolicy.Describe(s.State) + (s.Detail is null ? "" : "\n\n" + s.Detail)
         };
 
@@ -89,24 +102,76 @@ public partial class LicenseWindow : Window
         QuotaText.Text = usable ? $"{s.Used} از {s.Quota} مصرف شده · {s.Remaining} باقی‌مانده" : "—";
         QuotaBar.Visibility = usable ? Visibility.Visible : Visibility.Collapsed;
         QuotaBar.Value = s.Quota == 0 ? 0 : (double)s.Used / s.Quota;
-        StampsText.Text =
-            $"{license.Stamps.Count(x => x.Kind == StampKind.Company)} مهر شرکت، " +
-            $"{license.Stamps.Count(x => x.Kind == StampKind.Union)} مهر اتحادیه";
+        RolesText.Text = string.Join("    ", StampRoles.All.Select(r =>
+            (license.HasRole(r) ? "☑ " : "☐ ") + StampRoles.Name(r)));
+        StampsText.Text = string.Join("، ", StampRoles.All
+            .Where(license.HasRole)
+            .Select(r => $"{license.StampsOf(StampRoles.KindOf(r)).Count()} مهر {StampRoles.Name(r)}"));
+    }
+
+    private LicenseRole RequestedRoles =>
+        (RoleInspector.IsChecked == true ? LicenseRole.Inspector : LicenseRole.None) |
+        (RoleUnion.IsChecked == true ? LicenseRole.Union : LicenseRole.None) |
+        (RoleCompany.IsChecked == true ? LicenseRole.Company : LicenseRole.None);
+
+    private void OnRolesChanged(object sender, RoutedEventArgs e) => ShowRequestStamps();
+
+    /// <summary>
+    /// کمبودهای درخواست: برای هر نقش تیک‌خورده دست‌کم یک مهر از همان نوع لازم است.
+    /// </summary>
+    private static List<string> RequestProblems(ActivationRequest request)
+    {
+        var problems = new List<string>();
+        if (request.Roles == LicenseRole.None)
+            problems.Add("دست‌کم یک نقش را تیک بزنید.");
+
+        foreach (var role in StampRoles.All.Where(r => request.Roles.HasFlag(r)))
+        {
+            var kind = StampRoles.KindOf(role);
+            if (request.Stamps.Any(s => s.Kind == kind)) continue;
+            problems.Add(kind == StampKind.Company
+                ? "مهر شرکت پیدا نشد — آن را در «مشخصات ‹ مشخصات مجری» بارگذاری کنید."
+                : $"مهر {StampRoles.Name(kind)} پیدا نشد — آن را با دکمه‌ی «مهرهای من…» بارگذاری کنید.");
+        }
+
+        if (request.Stamps.Count > License.MaxStamps)
+            problems.Add($"بیش از سقف {License.MaxStamps} مهر — چند شرکت را از دفترچه حذف کنید.");
+        return problems;
     }
 
     private void ShowRequestStamps()
     {
-        var request = _license.CreateRequest("x", null, _contractor, _directory);
-        int company = request.Stamps.Count(x => x.Kind == StampKind.Company);
-        int union = request.Stamps.Count(x => x.Kind == StampKind.Union);
+        var request = _license.CreateRequest("x", null, RequestedRoles, _contractor, _directory, _own);
+        var problems = RequestProblems(request);
 
-        RequestStampsText.Text = request.Stamps.Count == 0
-            ? "⚠ هیچ مهری پیدا نشد. اول در «مشخصات مجری» مهر شرکت را بارگذاری کنید — " +
-              "بدون آن، لایسنس هیچ مهری ندارد و هیچ نقشه‌ای ثبت نمی‌شود."
-            : $"همراه درخواست: {company} مهر شرکت و {union} مهر اتحادیه" +
-              (request.Stamps.Count > License.MaxStamps
-                  ? $"\n⚠ بیش از سقف {License.MaxStamps} مهر — چند شرکت را از دفترچه حذف کنید."
-                  : "");
+        string stamps = string.Join("، ", StampRoles.All
+            .Where(r => request.Roles.HasFlag(r))
+            .Select(r => $"{request.Stamps.Count(s => s.Kind == StampRoles.KindOf(r))} مهر {StampRoles.Name(r)}"));
+
+        RequestStampsText.Text = problems.Count == 0
+            ? "همراه درخواست: " + stamps
+            : "⚠ " + string.Join("\n⚠ ", problems);
+        RequestStampsText.Foreground = new SolidColorBrush(problems.Count == 0
+            ? Color.FromRgb(0x55, 0x55, 0x55)
+            : Color.FromRgb(0xB0, 0x3A, 0x2E));
+    }
+
+    private void OnMyStamps(object sender, RoutedEventArgs e)
+    {
+        var dialog = new MyStampsDialog(_own, _license) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            _own.Save(_ownPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning(ex, "Saving own stamps failed");
+            Msg.Show($"ذخیره‌ی مهرها ممکن نشد:\n{ex.Message}", "مهرهای من",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        ShowRequestStamps();
     }
 
     // ==================== کارها ====================
@@ -135,22 +200,15 @@ public partial class LicenseWindow : Window
             return;
         }
 
-        var request = _license.CreateRequest(NameBox.Text, CodeBox.Text, _contractor, _directory);
+        var request = _license.CreateRequest(NameBox.Text, CodeBox.Text, RequestedRoles,
+                                             _contractor, _directory, _own);
 
-        if (request.Stamps.Count == 0 &&
-            Msg.Show(
-                "هیچ مهری همراه این درخواست نیست، پس لایسنس هیچ مهری نخواهد داشت و " +
-                "نمی‌توانید نقشه‌ای ثبت کنید.\n\nبا این حال درخواست ساخته شود؟",
-                "درخواست فعال‌سازی", MessageBoxButton.YesNo, MessageBoxImage.Warning,
-                MessageBoxResult.No) != MessageBoxResult.Yes)
-            return;
-
-        if (request.Stamps.Count > License.MaxStamps)
+        // لایسنس برای هر نقش دست‌کم یک مهر همان نوع لازم دارد؛ درخواستِ بی‌مهر را
+        // صاحب نرم‌افزار نمی‌تواند صادر کند و فقط یک رفت‌وبرگشت هدر می‌رفت.
+        if (RequestProblems(request) is { Count: > 0 } problems)
         {
-            Msg.Show(
-                $"این درخواست {request.Stamps.Count} مهر دارد؛ سقف هر لایسنس {License.MaxStamps} مهر است.\n" +
-                "شرکت‌هایی را که دیگر لازم ندارید از دفترچه‌ی «مشخصات مجری» حذف کنید.",
-                "درخواست فعال‌سازی", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Msg.Show("این درخواست هنوز کامل نیست:\n\n• " + string.Join("\n• ", problems),
+                "درخواست فعال‌سازی", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -168,8 +226,8 @@ public partial class LicenseWindow : Window
         try
         {
             File.WriteAllText(dialog.FileName, LicenseCodec.WriteRequest(request));
-            Log.Information("Activation request written to {Path} ({Stamps} stamps)",
-                            dialog.FileName, request.Stamps.Count);
+            Log.Information("Activation request written to {Path} ({Roles}, {Stamps} stamps)",
+                            dialog.FileName, request.Roles, request.Stamps.Count);
             Msg.Show(
                 "فایل درخواست ساخته شد. آن را برای پشتیبانی بفرستید:\n\n" + dialog.FileName,
                 "درخواست فعال‌سازی", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -198,7 +256,8 @@ public partial class LicenseWindow : Window
 
             Msg.Show(
                 $"لایسنس نصب شد.\n\n{status.License!.CustomerName}\n" +
-                $"تا {LicenseService.Jalali(status.License.ValidUntilUtc)} · {status.Remaining} نقشه",
+                $"نقش‌ها: {StampRoles.Describe(status.License.Roles)}\n" +
+                $"تا {LicenseService.Jalali(status.License.ValidUntilUtc)} · {status.Remaining} توکن",
                 "لایسنس", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (LicenseException ex)

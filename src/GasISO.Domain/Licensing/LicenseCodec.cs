@@ -166,6 +166,11 @@ public static class LicenseCodec
                 "این لایسنس با نگارش تازه‌تری از ابزار صدور ساخته شده است. " +
                 "لطفاً برنامه را به‌روزرسانی کنید.");
 
+        if (license.FormatVersion < License.CurrentFormatVersion)
+            throw new LicenseException(
+                "این لایسنس قدیمی است و نقش (شرکت، اتحادیه، بازرس) ندارد.\n" +
+                "برای لایسنس تازه با پشتیبانی تماس بگیرید.");
+
         Validate(license);
         return license;
     }
@@ -187,7 +192,25 @@ public static class LicenseCodec
             throw new LicenseException("بازه‌ی زمانی لایسنس نامعتبر است.");
 
         if (license.DrawingQuota <= 0)
-            throw new LicenseException("سهمیه‌ی نقشه‌ی لایسنس صفر است.");
+            throw new LicenseException("تعداد توکن لایسنس صفر است.");
+
+        if (license.DrawingQuota > License.MaxQuota)
+            throw new LicenseException($"تعداد توکن لایسنس بیش از {License.MaxQuota} است.");
+
+        if ((license.Roles & ~(LicenseRole.Company | LicenseRole.Union | LicenseRole.Inspector)) != 0 ||
+            license.Roles == LicenseRole.None)
+            throw new LicenseException("لایسنس هیچ نقشی (شرکت، اتحادیه، بازرس) ندارد.");
+
+        foreach (var role in StampRoles.All)
+        {
+            var kind = StampRoles.KindOf(role);
+            bool has = license.HasRole(role);
+            bool stamps = license.Stamps.Any(s => s.Kind == kind);
+            if (has && !stamps)
+                throw new LicenseException($"لایسنس نقش «{StampRoles.Name(role)}» دارد ولی هیچ مهری برای آن ندارد.");
+            if (!has && stamps)
+                throw new LicenseException($"لایسنس مهر «{StampRoles.Name(role)}» دارد ولی نقشش را ندارد.");
+        }
 
         if (license.Stamps.Count > License.MaxStamps)
             throw new LicenseException(

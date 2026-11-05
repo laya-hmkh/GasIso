@@ -1,0 +1,46 @@
+<Window x:Class="GasISO.LicenseStudio.TemplatesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="الگوهای صدور"
+        Width="600" Height="420"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFont}" FontSize="13">
+  <DockPanel Margin="14">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
+      <Button Content="ذخیره" IsDefault="True" Width="90" Click="OnOk" />
+      <Button Content="انصراف" IsCancel="True" Width="90" Margin="8,0,0,0" />
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Margin="0,0,0,10"
+               Text="الگو مدت، توکن و نقش‌ها را یکجا پر می‌کند؛ پس از انتخاب هم هر عددی ویرایش‌پذیر است. ترتیب فهرست همان ترتیب انتخاب در پنجره‌ی صدور است." />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="220" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <DockPanel Margin="0,0,12,0">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+          <Button Content="تازه" Click="OnAdd" />
+          <Button Content="حذف" Click="OnRemove" Margin="6,0,0,0" />
+          <Button Content="▲" Click="OnUp" Margin="6,0,0,0" ToolTip="بالاتر" />
+        </StackPanel>
+        <ListBox x:Name="List" SelectionChanged="OnSelected" />
+      </DockPanel>
+      <StackPanel Grid.Column="1" x:Name="Editor">
+        <TextBlock Text="نام" />
+        <TextBox x:Name="NameBox" TextChanged="OnEdited" />
+        <TextBlock Text="مدت (روز)" Margin="0,8,0,0" />
+        <TextBox x:Name="DaysBox" FlowDirection="LeftToRight" TextChanged="OnEdited" />
+        <TextBlock Text="تعداد توکن" Margin="0,8,0,0" />
+        <TextBox x:Name="TokensBox" FlowDirection="LeftToRight" TextChanged="OnEdited" />
+        <TextBlock Text="نقش‌ها" Margin="0,8,0,4" />
+        <StackPanel Orientation="Horizontal">
+          <CheckBox x:Name="RoleInspector" Content="بازرس" Margin="0,0,18,0" Checked="OnEdited" Unchecked="OnEdited" />
+          <CheckBox x:Name="RoleUnion" Content="اتحادیه" Margin="0,0,18,0" Checked="OnEdited" Unchecked="OnEdited" />
+          <CheckBox x:Name="RoleCompany" Content="شرکت" Checked="OnEdited" Unchecked="OnEdited" />
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</Window>

@@ -81,6 +81,7 @@
       <MenuItem Header="{loc:Tr Menu.Info}">
         <MenuItem Header="{loc:Tr Menu.Info.Project}" Click="OnProjectForm" />
         <MenuItem Header="{loc:Tr Menu.Info.Contractor}" Click="OnContractorForm" />
+        <MenuItem Header="{loc:Tr Menu.Info.Stamp}" Click="OnStamp" />
         <Separator />
         <MenuItem Header="{loc:Tr Menu.Info.Fittings}" Click="OnFittingsForm" />
         <Separator />

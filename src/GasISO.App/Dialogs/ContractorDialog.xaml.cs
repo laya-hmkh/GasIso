@@ -27,19 +27,29 @@ public partial class ContractorDialog : Window
     /// <c>ProjectDialog</c> هم بود.
     /// </remarks>
     private EmbeddedImage _stamp;
-    private EmbeddedImage _unionStamp;
+
+    /// <summary>
+    /// اگر لایسنس نقش «شرکت» ندارد، دلیلش — آن‌وقت مهر شرکت بارگذاری نمی‌شود.
+    /// </summary>
+    /// <remarks>
+    /// مهر اتحادیه از ۲٫۰ اینجا نیست: آن را خود اتحادیه با لایسنس خودش روی نقشه‌ی
+    /// ثبت‌شده می‌زند («مشخصات ‹ زدن مهر…»).
+    /// </remarks>
+    private readonly string? _stampLock;
 
     /// <param name="frozenSince">
     /// اگر نقشه‌ی باز ثبت شده، زمان ثبتش. آن نقشه با مشخصات مجریِ همان لحظه چاپ
     /// می‌شود و تغییرات این پنجره فقط به نقشه‌های تازه می‌رسد — کاربر باید بداند.
     /// </param>
-    public ContractorDialog(ContractorInfo info, ContractorDirectory directory, DateTime? frozenSince = null)
+    /// <param name="stampLock">اگر بارگذاری مهر شرکت مجاز نیست، دلیلش.</param>
+    public ContractorDialog(ContractorInfo info, ContractorDirectory directory, DateTime? frozenSince = null,
+                            string? stampLock = null)
     {
         InitializeComponent();
         _info = info;
         _directory = directory;
         _stamp = info.Stamp.Copy();
-        _unionStamp = info.UnionStamp.Copy();
+        _stampLock = stampLock;
 
         if (frozenSince is { } when)
         {
@@ -99,7 +109,6 @@ public partial class ContractorDialog : Window
         // کپی گرفته می‌شود نه خودِ شیء: وگرنه ویرایش بعدی مهر، بی‌سروصدا رکورد
         // دفترچه را هم عوض می‌کند — همان چیزی که Clone قرار بود جلویش را بگیرد.
         _stamp = picked.Stamp.Copy();
-        _unionStamp = picked.UnionStamp.Copy();
         RefreshImageSlots();
     }
 
@@ -137,8 +146,9 @@ public partial class ContractorDialog : Window
     private void RefreshImageSlots()
     {
         ImageSlots.Children.Clear();
-        ImageSlots.Children.Add(new ImagePicker("مهر و امضای مجری", _stamp));
-        ImageSlots.Children.Add(new ImagePicker("مهر و امضای اتحادیه", _unionStamp));
+        var stamp = new ImagePicker("مهر و امضای مجری", _stamp);
+        if (_stampLock is not null) stamp.Lock(_stampLock);
+        ImageSlots.Children.Add(stamp);
     }
 
     private void OnOk(object sender, RoutedEventArgs e)
@@ -149,7 +159,6 @@ public partial class ContractorDialog : Window
         _info.Address = Trimmed(AddressBox.Text);
         _info.Phone = Trimmed(PhoneBox.Text);
         _info.Stamp = _stamp;
-        _info.UnionStamp = _unionStamp;
 
         // بدون کد، بازیابی ممکن نیست؛ ولی جلوی کاربر گرفته نمی‌شود — مشخصات
         // همین نقشه ثبت می‌شود، فقط وارد دفترچه نمی‌رود.

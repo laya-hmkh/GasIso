@@ -1,0 +1,172 @@
+<Window x:Class="GasISO.LicenseStudio.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="صدور لایسنس GasISO"
+        Width="760" Height="860" MinWidth="680" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        FontFamily="{StaticResource AppFont}" FontSize="13"
+        AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver">
+  <DockPanel>
+
+    <!-- ==================== کلید ==================== -->
+    <Border DockPanel.Dock="Top" Background="#F2F5F8" BorderBrush="#D0D7DE" BorderThickness="0,0,0,1" Padding="14,10">
+      <DockPanel>
+        <Button DockPanel.Dock="Left" Content="انتخاب کلید خصوصی…" Click="OnPickKey" Margin="10,0,0,0" />
+        <StackPanel>
+          <TextBlock x:Name="KeyText" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="KeyDetail" Style="{StaticResource Muted}" FontSize="11.5" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <TabControl x:Name="Tabs" Margin="10">
+
+      <!-- ==================== صدور ==================== -->
+      <TabItem Header="صدور لایسنس">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="14,4,14,14">
+
+            <TextBlock Style="{StaticResource Section}" Text="۱. درخواست مشتری" />
+            <DockPanel>
+              <Button DockPanel.Dock="Left" Content="باز کردن درخواست…" Click="OnOpenRequest" FontWeight="Bold" />
+              <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0"
+                         Text="یا فایل ‎.gisoreq‎ را روی این پنجره بکشید و رها کنید." />
+            </DockPanel>
+
+            <Grid x:Name="RequestGrid" Margin="0,8,0,0" Visibility="Collapsed">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="140" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <TextBlock Grid.Row="0" Text="مشتری" Foreground="#555" Margin="0,3" />
+              <TextBlock Grid.Row="0" Grid.Column="1" x:Name="CustomerText" FontWeight="Bold" Margin="0,3" />
+              <TextBlock Grid.Row="1" Text="دستگاه" Foreground="#555" Margin="0,3" />
+              <TextBlock Grid.Row="1" Grid.Column="1" x:Name="MachineText" FontFamily="Consolas"
+                         FlowDirection="LeftToRight" HorizontalAlignment="Right" Margin="0,3" />
+              <TextBlock Grid.Row="2" Text="نقش‌های درخواستی" Foreground="#555" Margin="0,3" />
+              <TextBlock Grid.Row="2" Grid.Column="1" x:Name="AskedRolesText" Margin="0,3" />
+              <TextBlock Grid.Row="3" Text="نوع صدور" Foreground="#555" Margin="0,3" />
+              <TextBlock Grid.Row="3" Grid.Column="1" x:Name="KindText" Margin="0,3" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="4" Text="انتقال" Foreground="#555" Margin="0,3" VerticalAlignment="Center" />
+              <DockPanel Grid.Row="4" Grid.Column="1" Margin="0,3">
+                <CheckBox DockPanel.Dock="Right" x:Name="TransferBox" VerticalAlignment="Center" Margin="0,0,0,0"
+                          Content="از رایانه‌ی قبلیِ مشتری:" Click="OnTransferChanged" />
+                <ComboBox x:Name="TransferCustomer" Margin="8,0,0,0" IsEnabled="False"
+                          SelectionChanged="OnTransferCustomerChanged" />
+              </DockPanel>
+              <TextBlock Grid.Row="5" Grid.Column="1" x:Name="LastText" Style="{StaticResource Muted}" Margin="0,3" />
+            </Grid>
+
+            <StackPanel x:Name="SpecPanel" IsEnabled="False">
+              <TextBlock Style="{StaticResource Section}" Text="۲. پایه: الگو یا خرید قبلی" />
+              <WrapPanel>
+                <ComboBox x:Name="TemplateBox" Width="230" SelectionChanged="OnTemplatePicked" Margin="0,0,8,6" />
+                <Button x:Name="LikeLastButton" Content="مثل خرید قبلی" Click="OnLikeLast" Margin="0,0,8,6" />
+                <Button Content="ذخیره به‌عنوان الگو…" Click="OnSaveTemplate" Margin="0,0,8,6" />
+                <Button Content="مدیریت الگوها…" Click="OnManageTemplates" Margin="0,0,0,6" />
+              </WrapPanel>
+              <TextBlock x:Name="BaseText" Style="{StaticResource Muted}" />
+
+              <TextBlock Style="{StaticResource Section}" Text="۳. نقش‌ها و مهرها" />
+              <StackPanel Orientation="Horizontal">
+                <CheckBox x:Name="RoleInspector" Content="بازرس" Margin="0,0,24,0" Checked="OnSpecChanged" Unchecked="OnSpecChanged" FontWeight="Bold" />
+                <CheckBox x:Name="RoleUnion" Content="اتحادیه" Margin="0,0,24,0" Checked="OnSpecChanged" Unchecked="OnSpecChanged" FontWeight="Bold" />
+                <CheckBox x:Name="RoleCompany" Content="شرکت" Checked="OnSpecChanged" Unchecked="OnSpecChanged" FontWeight="Bold" />
+              </StackPanel>
+              <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,6"
+                         Text="هر نقش اجازه‌ی بارگذاری و زدن همان مهر را می‌دهد؛ «شرکت» به‌علاوه اجازه‌ی کشیدن و ثبت نقشه. مهرهای نقشِ برداشته‌شده در لایسنس نمی‌آیند." />
+              <Border BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="3" Padding="8" MaxHeight="190">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel x:Name="StampsPanel" />
+                </ScrollViewer>
+              </Border>
+
+              <TextBlock Style="{StaticResource Section}" Text="۴. مدت و توکن" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="140" />
+                  <ColumnDefinition Width="150" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="روز شروع (شمسی)" VerticalAlignment="Center" />
+                <TextBox Grid.Row="0" Grid.Column="1" x:Name="StartBox" FlowDirection="LeftToRight"
+                         TextChanged="OnSpecTextChanged" />
+                <TextBlock Grid.Row="0" Grid.Column="2" x:Name="StartNote" Style="{StaticResource Muted}"
+                           VerticalAlignment="Center" Margin="10,0,0,0" />
+                <TextBlock Grid.Row="1" Text="مدت (روز)" VerticalAlignment="Center" />
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="DaysBox" FlowDirection="LeftToRight"
+                         TextChanged="OnSpecTextChanged" />
+                <TextBlock Grid.Row="1" Grid.Column="2" x:Name="EndNote" Style="{StaticResource Muted}"
+                           VerticalAlignment="Center" Margin="10,0,0,0" />
+                <TextBlock Grid.Row="2" Text="تعداد توکن" VerticalAlignment="Center" />
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="TokensBox" FlowDirection="LeftToRight"
+                         TextChanged="OnSpecTextChanged" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                           Margin="10,0,0,0" Text="هر نقشه‌ای که این مشتری ثبت یا مهر کند، یک توکن." />
+              </Grid>
+
+              <TextBlock Style="{StaticResource Section}" Text="۵. پیش‌نمایش و صدور" />
+              <Border x:Name="SummaryBorder" BorderThickness="1" CornerRadius="4" Padding="12,8">
+                <TextBlock x:Name="SummaryText" TextWrapping="Wrap" LineHeight="22" />
+              </Border>
+              <DockPanel Margin="0,12,0,0">
+                <Button DockPanel.Dock="Left" x:Name="IssueButton" Content="صدور لایسنس…" Click="OnIssue"
+                        FontWeight="Bold" Padding="20,6" Margin="10,0,0,0" />
+                <TextBlock Text="رمز کلید خصوصی" VerticalAlignment="Center" Margin="0,0,8,0" DockPanel.Dock="Right" />
+                <PasswordBox x:Name="PasswordBox" Padding="4" FlowDirection="LeftToRight" />
+              </DockPanel>
+              <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" FontSize="11.5"
+                         Text="رمز هرگز ذخیره نمی‌شود. هر صدور در «سابقه»ی کنار کلید خصوصی ثبت می‌شود؛ آن پوشه را با همان فلش پشتیبان بگیرید." />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ==================== مشتریان ==================== -->
+      <TabItem Header="مشتریان و سابقه">
+        <DockPanel Margin="10">
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+            <Button Content="رونوشت شناسه‌ی مشتری" Click="OnCopyCustomerId" />
+            <Button Content="باز کردن پوشه‌ی سابقه" Click="OnOpenDataFolder" Margin="8,0,0,0" />
+          </StackPanel>
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Muted}" Margin="0,0,0,8"
+                     Text="آخرین لایسنس هر مشتری. برای مشتری تکراری، درخواست تازه‌اش را باز کنید و «مثل خرید قبلی» را بزنید." />
+          <ListView x:Name="CustomersList">
+            <ListView.View>
+              <GridView>
+                <GridViewColumn Header="مشتری" Width="170" DisplayMemberBinding="{Binding Name}" />
+                <GridViewColumn Header="نقش‌ها" Width="130" DisplayMemberBinding="{Binding Roles}" />
+                <GridViewColumn Header="تا" Width="90" DisplayMemberBinding="{Binding Until}" />
+                <GridViewColumn Header="روز" Width="50" DisplayMemberBinding="{Binding Days}" />
+                <GridViewColumn Header="توکن" Width="60" DisplayMemberBinding="{Binding Tokens}" />
+                <GridViewColumn Header="الگو" Width="120" DisplayMemberBinding="{Binding Template}" />
+                <GridViewColumn Header="صدورها" Width="60" DisplayMemberBinding="{Binding Count}" />
+              </GridView>
+            </ListView.View>
+          </ListView>
+        </DockPanel>
+      </TabItem>
+
+      <!-- ==================== بازرسی ==================== -->
+      <TabItem Header="بازرسی لایسنس">
+        <DockPanel Margin="10">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <Button Content="باز کردن لایسنس…" Click="OnInspect" />
+            <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0"
+                       Text="امضا با کلید عمومیِ کنار کلید خصوصی سنجیده می‌شود." />
+          </StackPanel>
+          <TextBox x:Name="InspectText" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                   FontSize="13" Background="#FAFBFC" />
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

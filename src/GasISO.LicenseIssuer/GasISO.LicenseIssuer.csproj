@@ -11,5 +11,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\GasISO.Domain\GasISO.Domain.csproj" />
+    <ProjectReference Include="..\GasISO.Issuing\GasISO.Issuing.csproj" />
   </ItemGroup>
 </Project>

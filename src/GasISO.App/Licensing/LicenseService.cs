@@ -57,7 +57,8 @@ internal sealed class LicenseService
 
     /// <summary>آیا لایسنس به‌طور کلی اجازه‌ی ویرایش می‌دهد؟</summary>
     /// <remarks>
-    /// تمام شدن <b>سهمیه</b> جلوی ویرایش نقشه‌های ثبت‌شده را نمی‌گیرد — هنوز
+    /// نقش «شرکت» جدا در <see cref="ReadOnlyReason"/> سنجیده می‌شود.
+    /// تمام شدن <b>توکن‌ها</b> جلوی ویرایش نقشه‌های ثبت‌شده را نمی‌گیرد — هنوز
     /// می‌شود اصلاحشان کرد و تا ۵۰٪ دوباره چاپشان کرد. هر وضعیت دیگری (بی‌لایسنس،
     /// منقضی، دستگاه دیگر، دستکاری) برنامه را به حالت نمایش می‌برد.
     /// </remarks>
@@ -85,17 +86,96 @@ internal sealed class LicenseService
                 ? Loc.T("License.ViewMode", Loc.T("License.Describe." + Status.State))
                 : "حالت نمایش — " + LicensePolicy.Describe(Status.State);
 
-        return Classify(meta) switch
+        switch (Classify(meta))
         {
-            DrawingLicenseState.Legacy => localized
-                ? Loc.T("License.ReadOnly.Legacy")
-                : "این نقشه پیش از فعال شدن لایسنس ساخته شده و فقط‌خواندنی است.",
-            DrawingLicenseState.Unverified => localized
-                ? Loc.T("License.ReadOnly.Unverified")
-                : "ثبت این نقشه با لایسنس شما تأیید نمی‌شود — متعلق به شرکت دیگری است " +
-                  "یا فایلش پس از ثبت دستکاری شده. فقط‌خواندنی است.",
-            _ => null
-        };
+            case DrawingLicenseState.Legacy:
+                return localized
+                    ? Loc.T("License.ReadOnly.Legacy")
+                    : "این نقشه پیش از فعال شدن لایسنس ساخته شده و فقط‌خواندنی است.";
+
+            case DrawingLicenseState.Unverified:
+                return localized ? Loc.T("License.ReadOnly.Unverified") : LicensePolicy.UnverifiedReason;
+
+            case DrawingLicenseState.Received:
+            {
+                // نقشه‌ی شرکت دیگر: ترسیم و مشخصاتش قفل است؛ فقط مهر نقش‌های خودم.
+                string owner = OwnerName(meta);
+                var kinds = StampableKinds(meta);
+                string roles = string.Join(" و ", kinds.Select(k => StampRoles.Name(k)));
+                if (localized)
+                    return kinds.Count > 0
+                        ? Loc.T("License.ReadOnly.Received", owner, roles)
+                        : Loc.T("License.ReadOnly.ReceivedViewOnly", owner);
+                return kinds.Count > 0
+                    ? $"این نقشه را «{owner}» ثبت کرده است. نقشه و مشخصاتش قفل است؛ " +
+                      $"فقط می‌توانید مهر {roles} را بزنید (مشخصات ‹ زدن مهر)."
+                    : $"این نقشه را «{owner}» ثبت کرده است و فقط برای دیدن و چاپ باز شده.";
+            }
+        }
+
+        // کشیدن و ویرایش نقشه فقط با نقش شرکت.
+        if (Status.License is { CanDraw: false } license)
+            return localized
+                ? Loc.T("License.ReadOnly.NoCompany", StampRoles.Describe(license.Roles))
+                : LicensePolicy.NoCompanyRole(license);
+
+        return null;
+    }
+
+    /// <summary>نام ثبت‌کننده‌ی نقشه، برای پیام‌ها.</summary>
+    public static string OwnerName(ProjectMetadata meta) =>
+        meta.Registration?.CustomerName is { Length: > 0 } n ? n
+        : meta.Contractor?.CompanyName is { Length: > 0 } c ? c
+        : "شرکت دیگری";
+
+    /// <summary>
+    /// مهرهایی که این لایسنس هنوز می‌تواند روی این نقشه بزند: نقش‌های لایسنس به‌جز
+    /// شرکت (که هنگام ثبت زده می‌شود)، در جاهای خالی. نقشه‌ی ثبت‌نشده هیچ.
+    /// </summary>
+    public IReadOnlyList<StampKind> StampableKinds(ProjectMetadata meta)
+    {
+        if (Status.License is not { } license || !Status.CanReExport) return [];
+        if (meta.Registration is not { } reg) return [];
+        if (Classify(meta) is not (DrawingLicenseState.Registered or DrawingLicenseState.Received)) return [];
+
+        return [.. new[] { StampKind.Inspector, StampKind.Union }
+            .Where(k => license.HasRole(k) && reg.EndorsementOf(k) is null)];
+    }
+
+    /// <summary>آیا زدن مهر روی این نقشه یک توکن تازه می‌خواهد؟</summary>
+    public bool EndorsementCostsToken(ProjectMetadata meta) =>
+        meta.Registration is not { } reg || _authority.EndorsementCostsToken(reg);
+
+    /// <summary>
+    /// زدن مهر روی نقشه‌ی ثبت‌شده یا دریافتی؛ رکورد و تصویر مهر به سند اضافه می‌شوند.
+    /// </summary>
+    /// <exception cref="LicenseException">زدن این مهر مجاز نیست؛ پیام دلیلش را می‌گوید.</exception>
+    public void Endorse(ProjectMetadata meta, StampKind kind, EmbeddedImage stamp,
+                        string? inspectorName = null, string? inspectorCode = null)
+    {
+        if (meta.Registration is not { } reg)
+            throw new LicenseException("این نقشه هنوز ثبت نشده است؛ مهر روی نقشه‌ی ثبت‌شده زده می‌شود.");
+
+        string? name = string.IsNullOrWhiteSpace(inspectorName) ? null : inspectorName.Trim();
+        string? code = string.IsNullOrWhiteSpace(inspectorCode) ? null : inspectorCode.Trim();
+        string? details = kind == StampKind.Inspector ? StampEndorsement.InspectorDetails(name, code) : null;
+
+        var endorsement = _authority.Endorse(reg, kind, stamp, details, DateTime.UtcNow);
+
+        reg.Endorsements.Add(endorsement);
+        if (kind == StampKind.Inspector)
+        {
+            meta.InspectorStamp = stamp.Copy();
+            meta.InspectorName = name;
+            meta.InspectorCode = code;
+        }
+        else
+        {
+            meta.UnionStamp = stamp.Copy();
+        }
+
+        Log.Information("Stamp {Kind} endorsed on {Number} ({Id}), {Remaining} left",
+                        kind, reg.DrawingNumber, reg.RegistrationId, Status.Remaining);
     }
 
     /// <summary>میزان تغییر نسبت به نسخه‌ی ثبت‌شده، یا <c>null</c> اگر ثبت نشده.</summary>
@@ -121,8 +201,7 @@ internal sealed class LicenseService
         if (Status.License is not { } license) return [LicensePolicy.Describe(Status.State)];
 
         var problems = LicensePolicy.RegistrationProblems(
-            license, meta.DrawingNumber, meta.OwnerAddress,
-            contractor.Stamp, contractor.UnionStamp, network).ToList();
+            license, meta.DrawingNumber, meta.OwnerAddress, contractor.Stamp, network).ToList();
 
         if (_authority.IsNumberRegistered(meta.DrawingNumber))
             // شماره در سطر جدا: MessageBox ویندوز متن را چپ‌به‌راست می‌چیند و شماره‌ی
@@ -132,11 +211,16 @@ internal sealed class LicenseService
         return problems;
     }
 
+    /// <summary>ثبت نقشه با مهر شرکت — یک توکن.</summary>
+    /// <remarks>
+    /// موقعیت و کروکی هم زیر مُهر ثبت می‌روند. مهر بازرس جدا و پس از ثبت زده
+    /// می‌شود (<see cref="Endorse"/>) — برای همین مشتری رایگان، چون توکن این نقشه را داده.
+    /// </remarks>
     /// <exception cref="LicenseException">ثبت ممکن نشد؛ پیام دلیلش را می‌گوید.</exception>
     public DrawingRegistration Register(ProjectMetadata meta, ContractorInfo contractor, GasNetwork network)
     {
         var reg = _authority.Register(new RegistrationRequest(
-            meta.DrawingNumber, meta.OwnerAddress, contractor.Stamp, contractor.UnionStamp, network),
+            meta.DrawingNumber, meta.OwnerAddress, meta.Location, meta.SiteSketch, contractor.Stamp, network),
             DateTime.UtcNow);
 
         Log.Information("Drawing registered: {Number} ({Id}), {Remaining} left",
@@ -145,30 +229,45 @@ internal sealed class LicenseService
     }
 
     /// <summary>
-    /// درخواست فعال‌سازی با همه‌ی مهرهای شرکت و اتحادیه‌ای که برنامه می‌شناسد —
-    /// مشخصات جاری مجری به‌علاوه‌ی همه‌ی شرکت‌های دفترچه.
+    /// درخواست فعال‌سازی: نقش‌های خواسته‌شده و مهرهای هر نقش — مهرهای شرکت از
+    /// مشخصات مجری و دفترچه‌ی شرکت‌ها، مهرهای بازرس و اتحادیه از «مهرهای من».
     /// </summary>
     public ActivationRequest CreateRequest(
-        string customerName, string? companyCode, ContractorInfo current, ContractorDirectory directory)
+        string customerName, string? companyCode, LicenseRole roles,
+        ContractorInfo current, ContractorDirectory directory, OwnStampBook own)
+    {
+        string version = typeof(LicenseService).Assembly.GetName().Version?.ToString(3) ?? "?";
+        return _authority.CreateActivationRequest(customerName, companyCode, roles,
+            AvailableStamps(roles, current, directory, own), version, DateTime.UtcNow);
+    }
+
+    /// <summary>مهرهایی که این رایانه برای نقش‌های داده‌شده می‌شناسد.</summary>
+    public static List<LicensedStamp> AvailableStamps(
+        LicenseRole roles, ContractorInfo current, ContractorDirectory directory, OwnStampBook own)
     {
         var stamps = new List<LicensedStamp>();
 
         void Add(EmbeddedImage? image, StampKind kind, string? label)
         {
-            if (StampHash.Of(image) is { } hash)
+            if (roles.HasFlag(StampRoles.RoleOf(kind)) && StampHash.Of(image) is { } hash)
                 stamps.Add(new LicensedStamp(hash, kind, label));
         }
 
         foreach (var company in directory.Companies.Prepend(current))
-        {
-            string label = company.CompanyName ?? company.CompanyCode ?? "";
-            Add(company.Stamp, StampKind.Company, label);
-            Add(company.UnionStamp, StampKind.Union, label);
-        }
+            Add(company.Stamp, StampKind.Company, company.CompanyName ?? company.CompanyCode ?? "");
 
-        string version = typeof(LicenseService).Assembly.GetName().Version?.ToString(3) ?? "?";
-        return _authority.CreateActivationRequest(customerName, companyCode, stamps, version, DateTime.UtcNow);
+        foreach (var stamp in own.Stamps)
+            Add(stamp.Image, stamp.Kind, stamp.Label ?? stamp.InspectorName);
+
+        return [.. stamps.DistinctBy(s => (s.Kind, s.Sha256))];
     }
+
+    /// <summary>
+    /// آیا بارگذاری مهر این نوع در این رایانه مجاز است؟ بی‌لایسنس آری (برای ساخت
+    /// درخواست)، با لایسنس فقط اگر نقشش را دارد.
+    /// </summary>
+    public bool MayUpload(StampKind kind) =>
+        Status.License is not { } license || license.HasRole(kind);
 
     /// <summary>یک سطر خلاصه برای نوار وضعیت، به زبان جاری رابط.</summary>
     public string StatusLine()
@@ -192,7 +291,9 @@ internal sealed class LicenseService
     public string? DrawingLine(ProjectMetadata meta, GasNetwork network)
     {
         if (meta.Registration is not { } reg) return null;
-        string line = Loc.T("License.Registered", Bidi.Ltr(reg.DrawingNumber));
+        string line = Loc.T("License.Registered", Bidi.Ltr(reg.DrawingNumber)) + " · " +
+                      Loc.T("License.Stamps", string.Join(Loc.T("List.Separator"),
+                          reg.Endorsements.Select(e => Loc.T("Stamp.Kind." + e.Kind))));
         return Change(meta, network) is { } c
             ? line + " · " + Loc.T("License.Change", c.Percent, (int)(ChangeMeter.Limit * 100))
             : line;

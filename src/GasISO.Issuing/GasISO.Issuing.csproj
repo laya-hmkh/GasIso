@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    هسته‌ی صدور لایسنس — مشترک میان ابزار خط فرمان و پنجره‌ی گرافیکی صدور.
+    فقط روی رایانه‌ی صاحب نرم‌افزار. هرگز همراه برنامه‌ی کاربر توزیع نمی‌شود.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>GasISO.Issuing</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GasISO.Domain\GasISO.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -8,6 +8,10 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GasISO.App", "GasISO.App\Ga
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GasISO.LicenseIssuer", "GasISO.LicenseIssuer\GasISO.LicenseIssuer.csproj", "{3FD03E39-3714-4B24-AB82-F4F885AD1EEA}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GasISO.Issuing", "GasISO.Issuing\GasISO.Issuing.csproj", "{775D1933-621F-4845-B0CC-7B189FE86892}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GasISO.LicenseStudio", "GasISO.LicenseStudio\GasISO.LicenseStudio.csproj", "{2B6C4AB3-8C49-4374-9A39-FD28190A1FDD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,6 +34,14 @@ Global
 		{3FD03E39-3714-4B24-AB82-F4F885AD1EEA}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3FD03E39-3714-4B24-AB82-F4F885AD1EEA}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3FD03E39-3714-4B24-AB82-F4F885AD1EEA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{775D1933-621F-4845-B0CC-7B189FE86892}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{775D1933-621F-4845-B0CC-7B189FE86892}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{775D1933-621F-4845-B0CC-7B189FE86892}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{775D1933-621F-4845-B0CC-7B189FE86892}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2B6C4AB3-8C49-4374-9A39-FD28190A1FDD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2B6C4AB3-8C49-4374-9A39-FD28190A1FDD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2B6C4AB3-8C49-4374-9A39-FD28190A1FDD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2B6C4AB3-8C49-4374-9A39-FD28190A1FDD}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -2,14 +2,20 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using GasISO.Domain.Licensing;
+using GasISO.Issuing;
 
 // ابزار صدور لایسنس GasISO — فقط برای صاحب نرم‌افزار.
 //
 //   gasiso-issuer keygen  <پوشه‌ی بیرون از مخزن>
-//   gasiso-issuer issue   <درخواست.gisoreq> --key <private.pem> [--days 30] [--quota 50]
-//                                           [--from yyyy-MM-dd] [--out <لایسنس.gisolic>]
-//                                           [--customer-id <شناسه>]   ← فقط برای انتقال دستگاه
+//   gasiso-issuer issue   <درخواست.gisoreq> --key <private.pem>
+//                         [--template <نام> | --like-last]
+//                         [--roles company,union,inspector] [--days 30] [--tokens 50]
+//                         [--from yyyy-MM-dd] [--out <لایسنس.gisolic>]
+//                         [--customer-id <شناسه>]   ← فقط برای انتقال دستگاه
 //   gasiso-issuer inspect <لایسنس.gisolic> --pub <public.pem>
+//
+// پنجره‌ی گرافیکی (gasiso-issuer-gui.exe) همین کارها را با الگو و سابقه‌ی مشتری
+// آسان‌تر می‌کند؛ این ابزار پشتیبان است.
 //
 // کلید خصوصی با رمز عبور رمزنگاری می‌شود. رمز را می‌شود در متغیر محیطی
 // GASISO_KEY_PASSWORD هم گذاشت؛ وگرنه پرسیده می‌شود.
@@ -48,7 +54,9 @@ static int Usage()
           keygen  <پوشه>                  ساخت جفت‌کلید (یک‌بار برای همیشه)
           issue   <درخواست.gisoreq>       صدور لایسنس از روی درخواست مشتری
                   --key <private.pem>
-                  [--days 30] [--quota 50] [--from yyyy-MM-dd] [--out <فایل>]
+                  [--template <نام> | --like-last]   پایه: الگو یا خرید قبلی مشتری
+                  [--roles company,union,inspector]
+                  [--days 30] [--tokens 50] [--from yyyy-MM-dd] [--out <فایل>]
                   [--customer-id <شناسه>]   برای انتقال به رایانه‌ی تازه
           inspect <لایسنس.gisolic>        نمایش و تأیید یک لایسنس
                   --pub <public.pem>
@@ -109,71 +117,69 @@ static int Issue(string[] args)
     var request = LicenseCodec.ReadRequest(File.ReadAllText(requestPath));
 
     var keyPath = Option(args, "--key") ?? throw new LicenseException("مسیر کلید خصوصی را با --key بدهید.");
-    int days = int.Parse(Option(args, "--days") ?? Plans.MonthlyDays.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-    int quota = int.Parse(Option(args, "--quota") ?? Plans.MonthlyDrawings.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-
-    var from = Option(args, "--from") is { } f
-        ? DateTime.SpecifyKind(DateTime.ParseExact(f, "yyyy-MM-dd", CultureInfo.InvariantCulture), DateTimeKind.Local).ToUniversalTime()
-        : DateTime.UtcNow;
+    var data = new IssuerData(Path.GetDirectoryName(Path.GetFullPath(keyPath))!);
+    var now = DateTime.UtcNow;
 
     if (request.Stamps.Count > License.MaxStamps)
         throw new LicenseException(
             $"درخواست {request.Stamps.Count} مهر دارد؛ سقف هر لایسنس {License.MaxStamps} مهر است.");
 
-    // انتقال به رایانه‌ی تازه: روی دستگاه جدید هنوز لایسنسی نیست، پس درخواست
-    // شناسه‌ی مشتری ندارد. بدون این گزینه، ابزار او را مشتری تازه می‌شمرد و همه‌ی
-    // نقشه‌های ثبت‌شده‌ی قبلی‌اش روی رایانه‌ی جدید «تأییدنشده» و فقط‌خواندنی
-    // می‌شدند — چون مُهر ثبت به شناسه‌ی مشتری گره خورده است. شناسه را صاحب
-    // نرم‌افزار از issued-licenses.csv برمی‌دارد.
-    Guid? overrideCustomer = null;
+    // انتقال به رایانه‌ی تازه: شناسه‌ی مشتری از ستون customerId دفتر صدور.
+    Guid? transfer = null;
     if (Option(args, "--customer-id") is { } cid)
     {
         if (!Guid.TryParse(cid, out var parsed))
             throw new LicenseException("شناسه‌ی مشتری معتبر نیست (از ستون customerId دفتر صدور بردارید).");
-        if (request.CustomerId is { } existing && existing != parsed)
-            throw new LicenseException(
-                $"این درخواست از قبل شناسه‌ی مشتری دیگری دارد ({existing}).\n" +
-                "--customer-id فقط برای رایانه‌ای است که هنوز لایسنس ندارد.");
-        overrideCustomer = parsed;
+        transfer = parsed;
     }
 
-    var customerId = overrideCustomer ?? request.CustomerId;
-    bool renewal = customerId is not null;
-    var license = new License
+    // پایه: «مثل خرید قبلی»، یا یک الگو (پیش‌فرض: اولین الگو). گزینه‌های صریح رویش می‌نشینند.
+    var customer = transfer ?? request.CustomerId;
+    var last = customer is { } c ? data.LastFor(c) : null;
+    IssueSpec spec;
+    if (args.Contains("--like-last"))
     {
-        LicenseId = Guid.NewGuid(),
-        // تمدید و انتقال همان شناسه‌ی مشتری را نگه می‌دارند تا نقشه‌های ثبت‌شده‌ی
-        // قبلی معتبر بمانند.
-        CustomerId = customerId ?? Guid.NewGuid(),
-        Plan = Plans.Monthly,
-        CustomerName = request.CustomerName,
-        CompanyCode = request.CompanyCode,
-        MachineId = request.MachineId,
-        ValidFromUtc = from,
-        ValidUntilUtc = from.AddDays(days),
-        DrawingQuota = quota,
-        Stamps = request.Stamps,
-        IssuedAtUtc = DateTime.UtcNow
-    };
-
-    var pc = new PersianCalendar();
-    string Jalali(DateTime utc)
-    {
-        var d = utc.ToLocalTime();
-        return $"{pc.GetYear(d)}/{pc.GetMonth(d):00}/{pc.GetDayOfMonth(d):00} {d:HH:mm}";
+        if (last is null)
+            throw new LicenseException("برای این مشتری خرید قبلی در سابقه نیست؛ --like-last را بردارید.");
+        spec = Prefill.FromLast(request, last, now, transfer);
     }
+    else
+    {
+        var templates = data.LoadTemplates();
+        var name = Option(args, "--template");
+        var template = name is null
+            ? templates[0]
+            : templates.FirstOrDefault(t => t.Name == name)
+              ?? throw new LicenseException(
+                  $"الگوی «{name}» نیست. الگوها: {string.Join("، ", templates.Select(t => t.Name))}");
+        spec = Prefill.FromTemplate(request, template, last, now, transfer);
+    }
+
+    if (Option(args, "--roles") is { } rolesText)
+    {
+        var roles = ParseRoles(rolesText);
+        spec = spec with { Roles = roles, Stamps = Prefill.StampsFor(request, roles) };
+    }
+    if (Option(args, "--days") is { } d) spec = spec with { Days = ParseInt(d, "--days") };
+    if ((Option(args, "--tokens") ?? Option(args, "--quota")) is { } q) spec = spec with { Tokens = ParseInt(q, "--tokens") };
+    if (Option(args, "--from") is { } f)
+        spec = spec with { StartLocal = DateTime.ParseExact(f, "yyyy-MM-dd", CultureInfo.InvariantCulture) };
+
+    var license = Issuer.Build(request, spec, now);
+    var kind = Issuer.KindOf(request, transfer);
 
     Console.WriteLine($"""
 
         مشتری      : {license.CustomerName}  (کد شرکت {license.CompanyCode ?? "—"})
-        نوع        : {(overrideCustomer is not null ? "انتقال به رایانه‌ی تازه" : renewal ? "تمدید" : "مشتری تازه")}
+        نوع        : {Issuer.Describe(kind)}
         شناسه‌ی مشتری: {license.CustomerId}
         دستگاه     : {license.MachineId}
-        از          : {Jalali(license.ValidFromUtc)}
-        تا          : {Jalali(license.ValidUntilUtc)}   ({days} روز)
-        سهمیه      : {quota} نقشه
-        مهر شرکت   : {license.Stamps.Count(s => s.Kind == StampKind.Company)}
-        مهر اتحادیه: {license.Stamps.Count(s => s.Kind == StampKind.Union)}
+        نقش‌ها     : {StampRoles.Describe(license.Roles)}
+        از          : {Issuer.Jalali(license.ValidFromUtc, withTime: true)}
+        تا          : {Issuer.Jalali(license.ValidUntilUtc, withTime: true)}   ({spec.Days} روز)
+        توکن       : {license.DrawingQuota}
+        مهرها      : شرکت {license.StampsOf(StampKind.Company).Count()} · اتحادیه {license.StampsOf(StampKind.Union).Count()} · بازرس {license.StampsOf(StampKind.Inspector).Count()}
+        الگو       : {spec.Template ?? "—"}
         """);
 
     Console.Write("صادر شود؟ (y/n) ");
@@ -183,18 +189,35 @@ static int Issue(string[] args)
         return 1;
     }
 
-    using var key = LoadPrivateKey(keyPath);
+    using var key = Issuer.LoadPrivateKey(keyPath, Password("رمز عبور کلید خصوصی: ", confirm: false));
     var output = Option(args, "--out") ??
-        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(requestPath))!,
-                     Safe(license.CustomerName) + "-" + DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture) +
-                     LicenseCodec.LicenseExtension);
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(requestPath))!, Issuer.SuggestFileName(license));
 
     File.WriteAllText(output, LicenseCodec.Write(license, key));
-    AppendIssueLog(keyPath, license);
+    data.Record(license, kind, spec.Days, spec.Template, output);
 
     Console.WriteLine($"\n✔ لایسنس صادر شد: {output}");
     return 0;
 }
+
+static LicenseRole ParseRoles(string text)
+{
+    var roles = LicenseRole.None;
+    foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        roles |= part.ToLowerInvariant() switch
+        {
+            "company" or "شرکت" => LicenseRole.Company,
+            "union" or "اتحادیه" => LicenseRole.Union,
+            "inspector" or "بازرس" => LicenseRole.Inspector,
+            _ => throw new LicenseException($"نقش «{part}» شناخته نیست (company, union, inspector).")
+        };
+    return roles;
+}
+
+static int ParseInt(string text, string option) =>
+    int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+        ? n
+        : throw new LicenseException($"مقدار {option} عدد نیست: {text}");
 
 static int Inspect(string[] args)
 {
@@ -211,60 +234,17 @@ static int Inspect(string[] args)
         شناسه‌ی مشتری  : {license.CustomerId}
         مشتری           : {license.CustomerName}
         دستگاه          : {license.MachineId}
-        از / تا (UTC)    : {license.ValidFromUtc:yyyy-MM-dd HH:mm} / {license.ValidUntilUtc:yyyy-MM-dd HH:mm}
-        سهمیه           : {license.DrawingQuota}
+        نقش‌ها          : {StampRoles.Describe(license.Roles)}
+        از / تا          : {Issuer.Jalali(license.ValidFromUtc, true)} / {Issuer.Jalali(license.ValidUntilUtc, true)}
+        توکن            : {license.DrawingQuota}
         مهرها           : {license.Stamps.Count}
         """);
     foreach (var s in license.Stamps)
-        Console.WriteLine($"   {s.Kind,-8} {s.Sha256[..12]}…  {s.Label}");
+        Console.WriteLine($"   {StampRoles.Name(s.Kind),-8} {s.Sha256[..12]}…  {s.Label}");
     return 0;
 }
 
 // ==================== کمکی ====================
-
-static ECDsa LoadPrivateKey(string path)
-{
-    var pem = File.ReadAllText(path);
-    var password = Password("رمز عبور کلید خصوصی: ", confirm: false);
-    var key = ECDsa.Create();
-    try
-    {
-        key.ImportFromEncryptedPem(pem, password);
-        return key;
-    }
-    catch (CryptographicException)
-    {
-        key.Dispose();
-        throw new LicenseException("رمز عبور کلید خصوصی نادرست است.");
-    }
-}
-
-/// <summary>
-/// دفتر صدور، کنار کلید خصوصی — تنها سابقه‌ی صاحب نرم‌افزار از اینکه به چه کسی
-/// چه لایسنسی داده. برای انتقال دستگاه و پاسخ به مشتری لازم می‌شود.
-/// </summary>
-static void AppendIssueLog(string keyPath, License l)
-{
-    var log = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(keyPath))!, "issued-licenses.csv");
-    if (!File.Exists(log))
-        File.WriteAllText(log, "issuedAtUtc,licenseId,customerId,customer,companyCode,machineId,validFromUtc,validUntilUtc,quota,stamps\n");
-
-    File.AppendAllText(log, string.Join(',',
-        l.IssuedAtUtc.ToString("O", CultureInfo.InvariantCulture), l.LicenseId, l.CustomerId,
-        Csv(l.CustomerName), Csv(l.CompanyCode ?? ""), l.MachineId,
-        l.ValidFromUtc.ToString("O", CultureInfo.InvariantCulture),
-        l.ValidUntilUtc.ToString("O", CultureInfo.InvariantCulture),
-        l.DrawingQuota, l.Stamps.Count) + "\n");
-}
-
-static string Csv(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
-
-static string Safe(string name)
-{
-    var invalid = Path.GetInvalidFileNameChars();
-    var clean = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
-    return clean.Length == 0 ? "customer" : clean;
-}
 
 static string? Option(string[] args, string name)
 {

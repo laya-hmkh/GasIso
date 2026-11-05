@@ -28,8 +28,8 @@ internal static class ProductKey
 
     public const string PublicKeyPem = """
         -----BEGIN PUBLIC KEY-----
-        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEoDAXmEirWA0qtb4giLTibMrCxmYO
-        ssk35Cg4xs/xgtRfJ9L/BlpWN37GrdTKJW3ErHbWsM/jb2PgnSDbf77RbQ==
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEifi71boUipu0XPv4PyrZyIQQiOaD
+        9DM1G+MpwdeereZfLP3bgJ084dLdWd2EMYFkiU/K48wJScWiHoVzk8zCYA==
         -----END PUBLIC KEY-----
         """;
 }

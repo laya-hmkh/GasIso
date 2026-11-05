@@ -1,0 +1,58 @@
+<Window x:Class="GasISO.App.Dialogs.MyStampsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="مهرهای من"
+        Width="660" Height="500"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        FlowDirection="RightToLeft"
+        FontFamily="{DynamicResource AppFont}">
+  <DockPanel Margin="16">
+
+    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,10"
+               Text="مهر بازرس و مهر اتحادیه‌ی این رایانه. همراه «فایل درخواست» برای صاحب نرم‌افزار می‌روند و پس از صدور لایسنس، با «مشخصات ‹ زدن مهر…» روی نقشه‌های ثبت‌شده زده می‌شوند. مهر شرکت در «مشخصات مجری» است." />
+
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
+      <Button x:Name="OkButton" Content="ذخیره" Width="90" Padding="6" IsDefault="True" Click="OnOk" />
+      <Button Content="انصراف" Width="90" Padding="6" Margin="8,0,0,0" IsCancel="True" />
+    </StackPanel>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="190" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <DockPanel Grid.Column="0" Margin="0,0,12,0">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+          <Button x:Name="AddButton" Content="مهر تازه" Padding="10,3" Click="OnAdd" />
+          <Button x:Name="RemoveButton" Content="حذف" Padding="10,3" Margin="6,0,0,0" Click="OnRemove" />
+        </StackPanel>
+        <ListBox x:Name="StampList" SelectionChanged="OnSelected" />
+      </DockPanel>
+
+      <StackPanel Grid.Column="1" x:Name="Editor">
+        <TextBlock Text="نوع مهر" Margin="0,0,0,3" />
+        <ComboBox x:Name="KindBox" SelectionChanged="OnKindChanged" Padding="4" />
+
+        <TextBlock x:Name="LabelCaption" Text="نام نمایشی" Margin="0,10,0,3" />
+        <TextBox x:Name="LabelBox" Padding="4" TextChanged="OnFieldChanged" />
+
+        <StackPanel x:Name="InspectorFields">
+          <TextBlock Text="نام بازرس (روی برگه چاپ می‌شود)" Margin="0,10,0,3" />
+          <TextBox x:Name="InspectorNameBox" Padding="4" TextChanged="OnFieldChanged" />
+          <TextBlock Text="کد بازرس" Margin="0,10,0,3" />
+          <TextBox x:Name="InspectorCodeBox" Padding="4" TextChanged="OnFieldChanged" />
+        </StackPanel>
+
+        <StackPanel x:Name="ImageSlot" Margin="0,14,0,0" />
+        <Border BorderBrush="#CCC" BorderThickness="1" Width="150" Height="110" Background="White"
+                HorizontalAlignment="Right" Margin="0,10,0,0">
+          <Image x:Name="Preview" Stretch="Uniform" Margin="3" />
+        </Border>
+
+        <TextBlock x:Name="KindNote" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="#B03A2E" />
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</Window>

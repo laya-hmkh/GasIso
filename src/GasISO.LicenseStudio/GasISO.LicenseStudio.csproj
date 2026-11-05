@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    پنجره‌ی گرافیکی صدور لایسنس — فقط روی رایانه‌ی صاحب نرم‌افزار.
+    هرگز همراه برنامه‌ی کاربر توزیع نمی‌شود و در نصب‌کننده نیست.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>gasiso-issuer-gui</AssemblyName>
+    <RootNamespace>GasISO.LicenseStudio</RootNamespace>
+    <ApplicationIcon>..\GasISO.App\assets\gasiso.ico</ApplicationIcon>
+    <Product>GasISO</Product>
+    <AssemblyTitle>GasISO — صدور لایسنس</AssemblyTitle>
+    <Version>2.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- قلم فارسی داخل exe، تا تک‌فایل بی‌نیاز از نصب قلم باشد. -->
+    <Resource Include="..\GasISO.App\assets\fonts\Vazirmatn-Regular.ttf" Link="fonts\Vazirmatn-Regular.ttf" />
+    <Resource Include="..\GasISO.App\assets\fonts\Vazirmatn-Bold.ttf" Link="fonts\Vazirmatn-Bold.ttf" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GasISO.Domain\GasISO.Domain.csproj" />
+    <ProjectReference Include="..\GasISO.Issuing\GasISO.Issuing.csproj" />
+  </ItemGroup>
+</Project>

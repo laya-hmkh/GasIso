@@ -63,7 +63,8 @@ public sealed class TitleBlockRenderer(PersianText text)
         _border = border; _hair = hair; _label = label;
         _value = value; _small = small; _head = head;
         _contractorStamp = contractor.Stamp;
-        _unionStamp = contractor.UnionStamp;
+        // مهر اتحادیه از ۲٫۰ مال سند است — آن را خود اتحادیه روی نقشه‌ی ثبت‌شده می‌زند.
+        _unionStamp = meta.UnionStamp;
 
         canvas.DrawRect(area, border);
 

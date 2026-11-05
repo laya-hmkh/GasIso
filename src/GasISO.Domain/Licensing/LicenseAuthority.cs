@@ -34,21 +34,45 @@ public interface ILicenseStore
 }
 
 /// <summary>آنچه برای ثبت یک نقشه (مصرف یک توکن) لازم است.</summary>
+/// <remarks>
+/// ثبت فقط مهر شرکت را می‌زند. مهر بازرس و اتحادیه پس از ثبت با
+/// <see cref="ILicenseAuthority.Endorse"/> زده می‌شوند — چه همان شرکت نقشش را داشته
+/// باشد (رایگان، چون توکن این نقشه را داده) چه طرف دیگری که فایل را گرفته.
+/// </remarks>
 public sealed record RegistrationRequest(
     string? DrawingNumber,
     string? OwnerAddress,
+    SiteLocation? Location,
+    EmbeddedImage? SiteSketch,
     EmbeddedImage? CompanyStamp,
-    EmbeddedImage? UnionStamp,
     GasNetwork Network);
 
-/// <summary>آنچه پس از ثبت منجمد می‌شود، آن‌طور که الان در سند هست.</summary>
-/// <param name="UnionStamp">
-/// مهر اتحادیه هم منجمد است: وگرنه عوض کردن تصویرش داخل فایل، برگه‌ی ثبت‌شده
-/// را با مهری چاپ می‌کرد که هنگام ثبت در لایسنس سنجیده نشده بود.
-/// </param>
+/// <summary>
+/// آنچه پس از ثبت منجمد است، آن‌طور که الان در سند هست — هویت نقشه و تصویر هر مهر.
+/// </summary>
+/// <remarks>
+/// تصویر هر مهر روی برگه باید رکورد مهرِ سالم داشته باشد. وگرنه کسی می‌توانست
+/// تصویر مهر اتحادیه را در ویرایشگر متن داخل فایل بگذارد و برگه‌ای با مهری بگیرد
+/// که هیچ لایسنسی آن را نزده.
+/// </remarks>
 public sealed record DrawingIdentity(
-    string? DrawingNumber, string? OwnerAddress, EmbeddedImage? CompanyStamp,
-    EmbeddedImage? UnionStamp = null);
+    string? DrawingNumber,
+    string? OwnerAddress,
+    SiteLocation? Location,
+    EmbeddedImage? SiteSketch,
+    EmbeddedImage? CompanyStamp,
+    EmbeddedImage? UnionStamp,
+    EmbeddedImage? InspectorStamp,
+    string? InspectorDetails = null)
+{
+    public EmbeddedImage? StampOf(StampKind kind) => kind switch
+    {
+        StampKind.Company => CompanyStamp,
+        StampKind.Union => UnionStamp,
+        StampKind.Inspector => InspectorStamp,
+        _ => null
+    };
+}
 
 /// <summary>
 /// مرجع لایسنس — تنها جایی که برنامه از آن می‌پرسد «مجاز است؟» و «توکن کم کن».
@@ -78,14 +102,25 @@ public interface ILicenseAuthority
     DrawingLicenseState Classify(
         DrawingRegistration? registration, Guid? createdUnderCustomer, DrawingIdentity current);
 
-    /// <summary>ثبت نقشه و مصرف یک توکن.</summary>
+    /// <summary>ثبت نقشه و مصرف یک توکن — فقط با نقش شرکت.</summary>
     /// <exception cref="LicenseException">ثبت ممکن نیست؛ پیام دلیلش را می‌گوید.</exception>
     DrawingRegistration Register(RegistrationRequest request, DateTime nowUtc);
 
+    /// <summary>
+    /// زدن یک مهر روی نقشه‌ی ثبت‌شده (خودی یا دریافتی).
+    /// </summary>
+    /// <returns>رکورد مهر؛ صدازننده آن را به <c>registration.Endorsements</c> و تصویر را به سند اضافه می‌کند.</returns>
+    /// <exception cref="LicenseException">زدن این مهر مجاز نیست؛ پیام دلیلش را می‌گوید.</exception>
+    StampEndorsement Endorse(DrawingRegistration registration, StampKind kind,
+                             EmbeddedImage? stamp, string? details, DateTime nowUtc);
+
+    /// <summary>آیا زدن مهر روی این نقشه توکن تازه می‌خواهد؟</summary>
+    bool EndorsementCostsToken(DrawingRegistration registration);
+
     /// <summary>ساخت درخواست فعال‌سازی برای فرستادن به صاحب نرم‌افزار.</summary>
     ActivationRequest CreateActivationRequest(
-        string customerName, string? companyCode, IEnumerable<LicensedStamp> stamps,
-        string? appVersion, DateTime nowUtc);
+        string customerName, string? companyCode, LicenseRole roles,
+        IEnumerable<LicensedStamp> stamps, string? appVersion, DateTime nowUtc);
 }
 
 /// <summary>
@@ -271,12 +306,26 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         if (registration is null)
             return createdUnderCustomer is null ? DrawingLicenseState.Legacy : DrawingLicenseState.Unregistered;
 
-        var license = Status.License;
-        if (license is null || registration.CustomerId != license.CustomerId)
+        if (!IsAuthentic(registration, current))
             return DrawingLicenseState.Unverified;
 
-        if (!registration.HasValidSeal(SealKey(license.CustomerId)))
-            return DrawingLicenseState.Unverified;
+        // نقشه‌ی سالمِ مشتری دیگر «دریافتی» است: دیدن، چاپ و زدن مهر نقش‌های خودم.
+        return Status.License is { } license && registration.CustomerId == license.CustomerId
+            ? DrawingLicenseState.Registered
+            : DrawingLicenseState.Received;
+    }
+
+    /// <summary>
+    /// آیا گواهی ثبت و همه‌ی مهرهایش سالم‌اند و با آنچه در سند چاپ می‌شود یکی‌اند؟
+    /// </summary>
+    /// <remarks>
+    /// کلید هر مُهر از شناسه‌ی مشتریِ <b>داخل همان رکورد</b> ساخته می‌شود، نه مشتری
+    /// جاری — تا اتحادیه ثبت شرکت را تأیید کند و شرکت مهر اتحادیه را.
+    /// </remarks>
+    private bool IsAuthentic(DrawingRegistration registration, DrawingIdentity current)
+    {
+        if (!registration.HasValidSeal(SealKey(registration.CustomerId)))
+            return false;
 
         // مُهر از گواهی ثبت محافظت می‌کند، ولی فیلدهای منجمد یک نسخه هم در خود
         // سند دارند که چاپ می‌شود. اگر کسی آن نسخه را در ویرایشگر متن عوض کند،
@@ -284,10 +333,40 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         bool same =
             string.Equals(current.DrawingNumber?.Trim(), registration.DrawingNumber, StringComparison.Ordinal) &&
             string.Equals(current.OwnerAddress?.Trim(), registration.OwnerAddress, StringComparison.Ordinal) &&
-            string.Equals(StampHash.Of(current.CompanyStamp), registration.CompanyStampSha256, StringComparison.Ordinal) &&
-            string.Equals(StampHash.Of(current.UnionStamp), registration.UnionStampSha256, StringComparison.Ordinal);
+            current.Location?.Latitude == registration.Latitude &&
+            current.Location?.Longitude == registration.Longitude &&
+            string.Equals(StampHash.Of(current.SiteSketch), registration.SketchSha256, StringComparison.Ordinal);
+        if (!same) return false;
 
-        return same ? DrawingLicenseState.Registered : DrawingLicenseState.Unverified;
+        if (registration.Endorsements.GroupBy(e => e.Kind).Any(g => g.Count() > 1))
+            return false;
+
+        // مهر شرکت را خودِ ثبت‌کننده هنگام ثبت می‌زند؛ نقشه‌ی ثبت‌شده‌ی بی‌مهر شرکت نیست.
+        if (registration.EndorsementOf(StampKind.Company) is not { } company ||
+            company.CustomerId != registration.CustomerId)
+            return false;
+
+        foreach (var kind in Enum.GetValues<StampKind>())
+        {
+            string? sha = StampHash.Of(current.StampOf(kind));
+            var endorsement = registration.EndorsementOf(kind);
+
+            // تصویر مهرِ بی‌رکورد یعنی کسی آن را دستی در فایل گذاشته.
+            if (endorsement is null)
+            {
+                if (sha is not null) return false;
+                continue;
+            }
+
+            if (!endorsement.HasValidSeal(SealKey(endorsement.CustomerId), registration.RegistrationId) ||
+                !string.Equals(sha, endorsement.StampSha256, StringComparison.Ordinal))
+                return false;
+
+            if (kind == StampKind.Inspector &&
+                !string.Equals(current.InspectorDetails, endorsement.Details, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -317,9 +396,12 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         if (!status.CanRegister || status.License is not { } license)
             throw new LicenseException(LicensePolicy.Describe(status.State));
 
+        if (!license.CanDraw)
+            throw new LicenseException(LicensePolicy.NoCompanyRole(license));
+
         var problems = LicensePolicy.RegistrationProblems(
             license, request.DrawingNumber, request.OwnerAddress,
-            request.CompanyStamp, request.UnionStamp, request.Network);
+            request.CompanyStamp, request.Network);
         if (problems.Count > 0)
             throw new LicenseException(string.Join("\n", problems));
 
@@ -336,19 +418,24 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
                 "این شماره‌ی نقشه قبلاً ثبت شده است:\n" + number + "\n" +
                 "هر نقشه‌ی تازه شماره‌ی تازه‌ای از نظام مهندسی لازم دارد.");
 
+        var location = request.Location is { HasValue: true } l ? l : null;
         var registration = new DrawingRegistration
         {
             RegistrationId = Guid.NewGuid(),
             LicenseId = license.LicenseId,
             CustomerId = license.CustomerId,
+            CustomerName = license.CustomerName,
             DrawingNumber = number,
             OwnerAddress = request.OwnerAddress!.Trim(),
-            CompanyStampSha256 = StampHash.Of(request.CompanyStamp)!,
-            UnionStampSha256 = StampHash.Of(request.UnionStamp),
+            Latitude = location?.Latitude,
+            Longitude = location?.Longitude,
+            SketchSha256 = StampHash.Of(request.SiteSketch),
             RegisteredAtUtc = nowUtc,
             Baseline = DrawingBaseline.Capture(request.Network)
         };
         registration.Seal = registration.ComputeSeal(SealKey(license.CustomerId));
+        registration.Endorsements.Add(NewEndorsement(
+            license, registration, StampKind.Company, StampHash.Of(request.CompanyStamp)!, null, nowUtc));
 
         // ترتیب نوشتن عمدی است: اول دفتر، بعد آینه. اگر برنامه میان این دو بسته
         // شود، دفتر یک ردیف از آینه جلوتر است — که سازگار شمرده می‌شود. ترتیب
@@ -362,11 +449,99 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         return registration;
     }
 
+    public bool EndorsementCostsToken(DrawingRegistration registration)
+    {
+        if (Status.License is not { } license) return true;
+        try
+        {
+            return !UsageLedger.Load(_store.ReadLedger(license.CustomerId), StateKey(license.CustomerId))
+                               .ContainsRegistration(registration.RegistrationId);
+        }
+        catch (LicenseException)
+        {
+            return true;
+        }
+    }
+
+    public StampEndorsement Endorse(DrawingRegistration registration, StampKind kind,
+                                    EmbeddedImage? stamp, string? details, DateTime nowUtc)
+    {
+        var status = Refresh(nowUtc);
+        if (status.License is not { } license || !status.CanReExport)
+            throw new LicenseException(LicensePolicy.Describe(status.State));
+
+        if (!registration.HasValidSeal(SealKey(registration.CustomerId)))
+            throw new LicenseException(
+                "گواهی ثبت این نقشه معتبر نیست — فایل پس از ثبت دستکاری شده است.");
+
+        if (kind == StampKind.Company)
+            throw new LicenseException("مهر شرکت فقط هنگام ثبت نقشه زده می‌شود.");
+
+        if (!license.HasRole(kind))
+            throw new LicenseException(
+                $"لایسنس شما نقش «{StampRoles.Name(kind)}» ندارد و نمی‌توانید این مهر را بزنید.");
+
+        if (registration.EndorsementOf(kind) is not null)
+            throw new LicenseException(
+                $"مهر {StampRoles.Name(kind)} قبلاً روی این نقشه زده شده و قابل تغییر نیست.");
+
+        string? sha = StampHash.Of(stamp);
+        if (sha is null)
+            throw new LicenseException("تصویر مهر انتخاب نشده است.");
+        if (!license.AllowsStamp(sha, kind))
+            throw new LicenseException(
+                $"این مهر {StampRoles.Name(kind)} در لایسنس شما ثبت نشده است.");
+
+        if (kind == StampKind.Inspector && string.IsNullOrWhiteSpace(details?.Split('|')[0]))
+            throw new LicenseException("نام بازرس وارد نشده است.");
+
+        var key = StateKey(license.CustomerId);
+        var ledger = UsageLedger.Load(_store.ReadLedger(license.CustomerId), key);
+
+        // هر طرف برای هر نقشه یک توکن: اگر این مشتری قبلاً برای همین ثبت توکن
+        // داده (ثبتش کرده یا مهر دیگری زده)، مهر بعدی رایگان است.
+        bool paid = ledger.ContainsRegistration(registration.RegistrationId);
+        if (!paid && !status.CanRegister)
+            throw new LicenseException(LicensePolicy.Describe(status.State));
+
+        var endorsement = NewEndorsement(license, registration, kind, sha, details, nowUtc);
+
+        if (!paid)
+        {
+            _store.AppendLedger(license.CustomerId,
+                ledger.Append(license.LicenseId, registration.RegistrationId,
+                              registration.DrawingNumber, nowUtc));
+            _store.WriteMirror(license.CustomerId,
+                JsonSerializer.Serialize(LedgerMirror.Of(ledger, key), Options));
+        }
+
+        Refresh(nowUtc);
+        return endorsement;
+    }
+
+    private StampEndorsement NewEndorsement(License license, DrawingRegistration registration,
+                                            StampKind kind, string sha, string? details, DateTime nowUtc)
+    {
+        var endorsement = new StampEndorsement
+        {
+            Kind = kind,
+            StampSha256 = sha,
+            CustomerId = license.CustomerId,
+            LicenseId = license.LicenseId,
+            CustomerName = license.CustomerName,
+            Details = details,
+            AtUtc = nowUtc
+        };
+        endorsement.Seal = endorsement.ComputeSeal(SealKey(license.CustomerId), registration.RegistrationId);
+        return endorsement;
+    }
+
     public ActivationRequest CreateActivationRequest(
-        string customerName, string? companyCode, IEnumerable<LicensedStamp> stamps,
-        string? appVersion, DateTime nowUtc) => new()
+        string customerName, string? companyCode, LicenseRole roles,
+        IEnumerable<LicensedStamp> stamps, string? appVersion, DateTime nowUtc) => new()
     {
         MachineId = _machineId,
+        Roles = roles,
         CustomerName = customerName.Trim(),
         CompanyCode = string.IsNullOrWhiteSpace(companyCode) ? null : companyCode.Trim(),
         // در تمدید و انتقال، شناسه‌ی مشتری قبلی همراه درخواست می‌رود تا ثبت‌های

@@ -102,6 +102,7 @@ public class LicenseAuthorityTests
             ValidFromUtc = T0.AddDays(5),
             ValidUntilUtc = T0.AddDays(35),
             DrawingQuota = t.DrawingQuota,
+            Roles = t.Roles,
             Stamps = t.Stamps
         });
 
@@ -165,7 +166,7 @@ public class LicenseAuthorityTests
 
         var ex = Assert.Throws<LicenseException>(() =>
             authority.Register(f.Request(net, "N-51"), T0.AddHours(2)));
-        Assert.Contains("سهمیه", ex.Message);
+        Assert.Contains("توکن", ex.Message);
 
         // نقشه‌های ثبت‌شده هنوز دوباره چاپ می‌شوند.
         Assert.True(authority.Status.CanReExport);
@@ -212,7 +213,7 @@ public class LicenseAuthorityTests
         var net = LicenseFixture.Network();
 
         var ex = Assert.Throws<LicenseException>(() =>
-            authority.Register(new RegistrationRequest(null, " ", null, null, net), T0.AddHours(1)));
+            authority.Register(new RegistrationRequest(null, " ", null, null, null, net), T0.AddHours(1)));
 
         Assert.Contains("شماره‌ی نقشه", ex.Message);
         Assert.Contains("آدرس ملک", ex.Message);
@@ -231,25 +232,24 @@ public class LicenseAuthorityTests
         var otherCompany = EmbeddedImage.FromBytes([42, 42, 42], "other.png");
 
         var ex = Assert.Throws<LicenseException>(() => authority.Register(
-            new RegistrationRequest("N-1", "آدرس", otherCompany, null, LicenseFixture.Network()),
+            new RegistrationRequest("N-1", "آدرس", null, null, otherCompany, LicenseFixture.Network()),
             T0.AddHours(1)));
 
         Assert.Contains("در لایسنس شما ثبت نشده", ex.Message);
     }
 
+    /// <summary>کشیدن و ثبت نقشه فقط با نقش شرکت.</summary>
     [Fact]
-    public void UnlicensedUnionStamp_IsRefused_ButNoUnionStampIsFine()
+    public void WithoutTheCompanyRole_NothingCanBeRegistered()
     {
         using var f = new LicenseFixture();
-        var authority = f.Installed(f.NewLicense(withUnion: false));
-        var net = LicenseFixture.Network();
+        var authority = f.Installed(f.NewLicense(roles: LicenseRole.Union));
 
-        Assert.Throws<LicenseException>(() => authority.Register(
-            new RegistrationRequest("N-1", "آدرس", f.CompanyStamp, f.UnionStamp, net), T0.AddHours(1)));
+        var ex = Assert.Throws<LicenseException>(() =>
+            authority.Register(f.Request(LicenseFixture.Network()), T0.AddHours(1)));
 
-        var reg = authority.Register(
-            new RegistrationRequest("N-2", "آدرس", f.CompanyStamp, null, net), T0.AddHours(1));
-        Assert.Null(reg.UnionStampSha256);
+        Assert.Contains("نقش «شرکت» ندارد", ex.Message);
+        Assert.Equal(50, authority.Status.Remaining);
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public class LicenseAuthorityTests
     {
         using var f = new LicenseFixture();
         var authority = f.Installed();
-        var nobody = new DrawingIdentity(null, null, null);
+        var nobody = new DrawingIdentity(null, null, null, null, null, null, null);
 
         Assert.Equal(DrawingLicenseState.Legacy, authority.Classify(null, null, nobody));
         Assert.Equal(DrawingLicenseState.Unregistered, authority.Classify(null, f.CustomerId, nobody));
@@ -285,12 +285,19 @@ public class LicenseAuthorityTests
         var authority = f.Installed();
         var reg = authority.Register(f.Request(LicenseFixture.Network()), T0.AddHours(1));
 
+        var good = f.Identity(reg);
+        Assert.Equal(DrawingLicenseState.Registered, authority.Classify(reg, f.CustomerId, good));
+
         Assert.Equal(DrawingLicenseState.Unverified, authority.Classify(reg, f.CustomerId,
-            new DrawingIdentity("1405-9999", reg.OwnerAddress, f.CompanyStamp)));
+            good with { DrawingNumber = "1405-9999" }));
         Assert.Equal(DrawingLicenseState.Unverified, authority.Classify(reg, f.CustomerId,
-            new DrawingIdentity(reg.DrawingNumber, "آدرس دیگر", f.CompanyStamp)));
+            good with { OwnerAddress = "آدرس دیگر" }));
         Assert.Equal(DrawingLicenseState.Unverified, authority.Classify(reg, f.CustomerId,
-            new DrawingIdentity(reg.DrawingNumber, reg.OwnerAddress, EmbeddedImage.FromBytes([7], "x"))));
+            good with { CompanyStamp = EmbeddedImage.FromBytes([7], "x") }));
+        Assert.Equal(DrawingLicenseState.Unverified, authority.Classify(reg, f.CustomerId,
+            good with { Location = new SiteLocation { Latitude = 34.3, Longitude = 47.1 } }));
+        Assert.Equal(DrawingLicenseState.Unverified, authority.Classify(reg, f.CustomerId,
+            good with { SiteSketch = EmbeddedImage.FromBytes([5, 5], "sketch.png") }));
     }
 
     /// <summary>کسی گواهی ثبت را هم دستکاری کند — مثلاً خط مبنا را بزرگ‌تر کند.</summary>
@@ -306,21 +313,24 @@ public class LicenseAuthorityTests
             RegistrationId = reg.RegistrationId,
             LicenseId = reg.LicenseId,
             CustomerId = reg.CustomerId,
+            CustomerName = reg.CustomerName,
             DrawingNumber = "1405-9999",
             OwnerAddress = reg.OwnerAddress,
-            CompanyStampSha256 = reg.CompanyStampSha256,
-            UnionStampSha256 = reg.UnionStampSha256,
             RegisteredAtUtc = reg.RegisteredAtUtc,
             Baseline = reg.Baseline,
-            Seal = reg.Seal
+            Seal = reg.Seal,
+            Endorsements = reg.Endorsements
         };
 
         Assert.Equal(DrawingLicenseState.Unverified, authority.Classify(forged, f.CustomerId,
-            new DrawingIdentity("1405-9999", reg.OwnerAddress, f.CompanyStamp)));
+            f.Identity(reg) with { DrawingNumber = "1405-9999" }));
     }
 
+    /// <summary>
+    /// نقشه‌ای که با راز دیگری مُهر شده (نسخه‌ی جعلی برنامه) تأیید نمی‌شود.
+    /// </summary>
     [Fact]
-    public void AnotherCustomersDrawing_IsUnverified()
+    public void ADrawingSealedWithAnotherSecret_IsUnverified()
     {
         using var mine = new LicenseFixture();
         using var theirs = new LicenseFixture();
@@ -376,11 +386,12 @@ public class LicenseAuthorityTests
     {
         using var f = new LicenseFixture();
 
-        var first = f.Authority().CreateActivationRequest("شرکت", "117", [], "2.0.0", T0);
+        var first = f.Authority().CreateActivationRequest("شرکت", "117", LicenseRole.Company, [], "2.0.0", T0);
         Assert.Null(first.CustomerId);
         Assert.Equal(f.MachineId, first.MachineId);
+        Assert.Equal(LicenseRole.Company, first.Roles);
 
-        var renewal = f.Installed().CreateActivationRequest("شرکت", "117", [], "2.0.0", T0);
+        var renewal = f.Installed().CreateActivationRequest("شرکت", "117", LicenseRole.Company, [], "2.0.0", T0);
         Assert.Equal(f.CustomerId, renewal.CustomerId);
     }
 

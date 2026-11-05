@@ -133,7 +133,11 @@
           <TextBlock Grid.Row="5" Text="کد بازرس" />
           <TextBox   Grid.Row="5" Grid.Column="1" x:Name="InspectorCodeBox" />
 
-          <StackPanel Grid.Row="6" Grid.ColumnSpan="2" x:Name="ApprovalImages" Margin="0,10,0,0" />
+          <StackPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,10,0,0">
+            <StackPanel x:Name="ApprovalImages" />
+            <TextBlock x:Name="InspectorStampNote" Margin="0,8,0,0" TextWrapping="Wrap"
+                       Foreground="#2E74B5" />
+          </StackPanel>
 
           <TextBlock Grid.Row="7" Grid.ColumnSpan="2" VerticalAlignment="Bottom"
                      Foreground="#777" TextWrapping="Wrap"
@@ -155,15 +159,19 @@
                      Text="در نشان، بلد یا گوگل‌مپ روی محل ملک پین بگذارید، «اشتراک‌گذاری» را بزنید و لینک را اینجا بچسبانید. مختصات خودکار خوانده می‌شود." />
 
           <DockPanel Grid.Row="1" Margin="0,10,0,0">
-            <Button DockPanel.Dock="Left" Content="انتخاب روی نقشه…" Padding="12,5"
+            <Button DockPanel.Dock="Left" x:Name="PickOnMapButton" Content="انتخاب روی نقشه…" Padding="12,5"
                     Margin="8,0,0,0" Click="OnPickOnMap" />
             <TextBox x:Name="LocationLinkBox" Padding="6"
                      TextChanged="OnLocationLinkChanged"
                      FlowDirection="LeftToRight" TextAlignment="Left" />
           </DockPanel>
 
-          <TextBlock Grid.Row="2" x:Name="LocationStatus" Margin="0,8,0,0"
-                     TextWrapping="Wrap" Foreground="#777" Text="هنوز موقعیتی ثبت نشده است." />
+          <StackPanel Grid.Row="2">
+            <TextBlock x:Name="LocationStatus" Margin="0,8,0,0"
+                       TextWrapping="Wrap" Foreground="#777" Text="هنوز موقعیتی ثبت نشده است." />
+            <TextBlock x:Name="LocationLockNote" Margin="0,6,0,0" TextWrapping="Wrap"
+                       Foreground="#B03A2E" Visibility="Collapsed" />
+          </StackPanel>
 
           <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
             <Button x:Name="OpenNeshan" Content="باز کردن در نشان" Padding="10,4"

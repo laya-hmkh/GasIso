@@ -157,14 +157,13 @@ public sealed class ProjectMetadata
     public string? DrawingNumber { get; set; }
 
     /// <summary>
-    /// قفل قدیمی شماره‌ی نقشه (نگارش ۱٫۵) — فقط برای خواندن فایل‌های آن نگارش.
+    /// شماره‌ی نقشه قفل است — از لحظه‌ی اولین وارد کردن و تأیید، <b>بی هیچ راه
+    /// بازکردنی</b>.
     /// </summary>
     /// <remarks>
-    /// در ۱٫۵ شماره پس از خروجی PDF قفل می‌شد ولی با یک تأیید صریح باز می‌شد.
-    /// از ۲٫۰ قفل از <see cref="Registration"/> می‌آید و <b>هیچ راه بازکردنی
-    /// ندارد</b> — تصمیم صریح کارفرما. این خاصیت فقط نگه داشته شده تا فایل‌های
-    /// ۱٫۵ بدون از دست رفتن داده باز و دوباره ذخیره شوند؛ هیچ رفتاری به آن بسته
-    /// نیست.
+    /// تصمیم صریح کارفرما: شماره‌ی دیگر یعنی نقشه‌ی تازه. پیش از ثبت قفل فقط در
+    /// همین فایل است؛ از ثبت به بعد شماره زیر مُهر گواهی ثبت است. (در ۱٫۵ همین
+    /// کلید قفل بازشدنیِ پس از PDF بود؛ آن فایل‌ها پیش از لایسنس‌اند و فقط‌خواندنی.)
     /// </remarks>
     public bool DrawingNumberLocked { get; set; }
 
@@ -209,11 +208,32 @@ public sealed class ProjectMetadata
     public ContractorInfo? Contractor { get; set; }
 
     /// <summary>
-    /// سه چیزی که پس از ثبت منجمدند، آن‌طور که الان در سند هستند — برای سنجیدن
-    /// با گواهی ثبت.
+    /// آنچه پس از ثبت منجمد است، آن‌طور که الان در سند هست — برای سنجیدن با
+    /// گواهی ثبت و رکورد مهرها.
     /// </summary>
     public Licensing.DrawingIdentity Identity() =>
-        new(DrawingNumber, OwnerAddress, Contractor?.Stamp, Contractor?.UnionStamp);
+        new(DrawingNumber, OwnerAddress, Location, SiteSketch,
+            Contractor?.Stamp, UnionStamp, InspectorStamp,
+            Licensing.StampEndorsement.InspectorDetails(InspectorName, InspectorCode));
+
+    /// <summary>
+    /// مهر و امضای اتحادیه روی این نقشه — فقط دارنده‌ی نقش اتحادیه آن را می‌زند.
+    /// </summary>
+    /// <remarks>
+    /// تا ۲٫۰ مهر اتحادیه جزو «مشخصات مجری» بود و شرکت خودش آن را می‌گذاشت. حالا
+    /// اتحادیه فایل نقشه را می‌گیرد و مهر خودش را می‌زند، پس جایش در خود نقشه است؛
+    /// <c>ContractorInfo.UnionStamp</c> فقط برای خواندن فایل‌های قدیمی مانده.
+    /// </remarks>
+    public EmbeddedImage UnionStamp { get; set; } = new();
+
+    /// <summary>
+    /// موقعیت و کروکی قفل‌اند — از لحظه‌ی اولین انتخاب و تأیید.
+    /// </summary>
+    /// <remarks>
+    /// تصمیم کارفرما: کروکی تازه یعنی نقشه‌ی تازه. پیش از ثبت قفل فقط در همین
+    /// فایل است؛ از ثبت به بعد موقعیت و هش کروکی زیر مُهر گواهی‌اند.
+    /// </remarks>
+    public bool LocationLocked { get; set; }
 
     /// <summary>
     /// متنی که در کد QR شماره‌ی نقشه کدگذاری می‌شود، یا <c>null</c> اگر
