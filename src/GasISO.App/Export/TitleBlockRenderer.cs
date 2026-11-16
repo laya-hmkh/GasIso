@@ -18,8 +18,8 @@ namespace GasISO.App.Export;
 /// اتحادیه، نوع کنتور، کد و مدیرعامل و تلفن مجری، تلفن مالک و کد بازرس.
 /// </para>
 /// <para>
-/// خانه‌ای که برنامه داده‌اش را ندارد (پوشش لوله، فشارسنج، شماره پرونده، کد
-/// کامپیوتری، ترسیم نقشه از، نام جوشکار) <b>خالی</b> چاپ می‌شود تا دستی پر شود —
+/// خانه‌ای که برنامه داده‌اش را ندارد (پوشش لوله، فشارسنج، کد کامپیوتری، نام
+/// جوشکار) <b>خالی</b> چاپ می‌شود تا دستی پر شود —
 /// عدد ساختگی روی سندی که مهر و امضا می‌شود بدتر از جای خالی است.
 /// </para>
 /// برداری بودن عمدی است: کادر باید در زوم و در چاپ A3 تیز بماند.
@@ -56,8 +56,8 @@ public sealed class TitleBlockRenderer(PersianText text)
             float right = r.Right - 5f, maxWidth = r.Width - 10f;
             text.Draw(canvas, $"** {SiteNotes.Title} **", right, r.Top + 11f, _head);
 
-            // پایین کادر برای «نام جوشکار» و «امضاء مالک» کنار گذاشته می‌شود.
-            float footer = r.Bottom - 22f;
+            // پایین کادر برای «نام جوشکار» و «امضاء مالک» (با تصویر امضا) کنار گذاشته می‌شود.
+            float footer = r.Bottom - SignatureReserve;
             float top = r.Top + 22f;
 
             using var body = new SKPaint { Color = Ink, IsAntialias = true, FakeBoldText = true };
@@ -78,9 +78,20 @@ public sealed class TitleBlockRenderer(PersianText text)
                 y = text.DrawWrapped(canvas, SiteNotes.Fill(note, s, m), right, y, maxWidth, lineHeight, body);
 
             text.Draw(canvas, "نام جوشکار :", right, r.Bottom - 8f, _label);
-            text.Draw(canvas, "امضاء مالک", r.Left + r.Width * 0.30f, r.Bottom - 8f, _label, TextAnchor.Center);
+            float signX = r.Left + r.Width * 0.30f;
+            text.Draw(canvas, "امضاء مالک", signX, r.Bottom - 8f, _label, TextAnchor.Center);
+
+            // امضای مالک (۱۴۰۵/۰۸/۲۵): همان تصویر «امضاء و اثر انگشت مالک»، بالای برچسبش،
+            // در فضای خالی زیر آخرین بند — هرگز روی متن توضیحات.
+            float signTop = Math.Max(y - lineHeight + body.TextSize * 0.4f + 2f, r.Bottom - 72f);
+            float half = r.Width * 0.27f;
+            FitImage(canvas, m.OwnerSignature,
+                     new SKRect(Math.Max(r.Left + 3f, signX - half), signTop, signX + half, r.Bottom - 15f));
         });
     }
+
+    /// <summary>کمترین فضای پایین کادر توضیحات برای امضای مالک و برچسب‌ها.</summary>
+    private const float SignatureReserve = 40f;
 
     private float NotesHeight(SKPaint body, float maxWidth, float lineHeight, DrawingSummary s, ProjectMetadata m)
     {
@@ -388,7 +399,9 @@ public sealed class TitleBlockRenderer(PersianText text)
         // شرکت مجری: نام، کد و تلفن
         float rowH = 19f;
         text.Draw(canvas, "شرکت مجری :", right, r.Top + 12f, _label);
-        string company = c.CompanyName ?? "";
+        // نام از مشخصات منجمد مجری؛ اگر خالی بود، نام دارنده‌ی لایسنسی که مهر شرکت را زده.
+        string company = !string.IsNullOrWhiteSpace(c.CompanyName) ? c.CompanyName
+            : m.Registration?.EndorsementOf(Domain.Licensing.StampKind.Company)?.CustomerName ?? "";
         if (!string.IsNullOrWhiteSpace(c.CompanyCode)) company += $"  (کد {c.CompanyCode})";
         if (!string.IsNullOrWhiteSpace(c.Phone)) company += $"   تلفن: {c.Phone}";
         text.Draw(canvas, company, valueRight, r.Top + 12f, _value, TextAnchor.Right, maxValue);
@@ -526,13 +539,18 @@ public sealed class TitleBlockRenderer(PersianText text)
     }
 
     /// <summary>
-    /// ستون چپ: ترسیم نقشه از، شماره پرونده، تاریخ تأیید، مهر و امضاهای تأییدکننده،
+    /// ستون چپ: شماره نقشه (با QR و نام طراح)، تاریخ تأیید، مهر و امضاهای تأییدکننده،
     /// بازرس و اتحادیه، بازرس، جمع کل مصرف.
     /// </summary>
+    /// <remarks>
+    /// به خواست کارفرما (۱۴۰۵/۰۸/۲۵) «ترسیم نقشه از» برداشته شد و با «شماره پرونده» —
+    /// که «شماره نقشه» شد — یک خانه شد: شماره، کد QR آن و نام دارنده‌ی لایسنسی که
+    /// نقشه را طراحی و ثبت کرده.
+    /// </remarks>
     private void DrawSignatures(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m)
     {
         // سهم هر ردیف از ارتفاع ستون، از بالا به پایین.
-        float[] shares = [0.175f, 0.062f, 0.062f, 0.17f, 0.17f, 0.157f, 0.102f, 0.10f];
+        float[] shares = [0.237f, 0.062f, 0.17f, 0.17f, 0.157f, 0.102f, 0.10f];
         float total = shares.Sum();
         var rows = new SKRect[shares.Length];
         float y = r.Top;
@@ -546,23 +564,60 @@ public sealed class TitleBlockRenderer(PersianText text)
 
         float right = r.Right - Pad, width = r.Width - Pad * 2;
 
-        text.Draw(canvas, "ترسیم نقشه از :", right, rows[0].Top + 9f, _label);
+        DrawDrawingNumber(canvas, rows[0], m);
+        InlineField(canvas, rows[1], "تاریخ تایید نقشه", m.ApprovalDate);
 
-        InlineField(canvas, rows[1], "شماره پرونده", null);
-        InlineField(canvas, rows[2], "تاریخ تایید نقشه", m.ApprovalDate);
+        SignBox(canvas, rows[2], "مهر و امضاء تایید کننده", m.ApproverStamp, m.ApproverName);
+        SignBox(canvas, rows[3], "مهر و امضاء بازرس", m.InspectorStamp, null);
+        SignBox(canvas, rows[4], "مهر و امضاء اتحادیه", m.UnionStamp, null);
 
-        SignBox(canvas, rows[3], "مهر و امضاء تایید کننده", m.ApproverStamp, m.ApproverName);
-        SignBox(canvas, rows[4], "مهر و امضاء بازرس", m.InspectorStamp, null);
-        SignBox(canvas, rows[5], "مهر و امضاء اتحادیه", m.UnionStamp, null);
-
-        text.Draw(canvas, "بازرس", right, rows[6].Top + 9f, _label);
-        text.Draw(canvas, m.InspectorName, right, rows[6].Bottom - 4f, _value, TextAnchor.Right, width * 0.62f);
+        text.Draw(canvas, "بازرس", right, rows[5].Top + 9f, _label);
+        text.Draw(canvas, m.InspectorName, right, rows[5].Bottom - 4f, _value, TextAnchor.Right, width * 0.62f);
         if (!string.IsNullOrWhiteSpace(m.InspectorCode))
-            text.Draw(canvas, $"کد {m.InspectorCode}", r.Left + Pad, rows[6].Bottom - 4f, _small, TextAnchor.Left, width * 0.36f);
+            text.Draw(canvas, $"کد {m.InspectorCode}", r.Left + Pad, rows[5].Bottom - 4f, _small, TextAnchor.Left, width * 0.36f);
 
-        text.Draw(canvas, "جمع کل مصرف", right, rows[7].Top + 9f, _label);
+        text.Draw(canvas, "جمع کل مصرف", right, rows[6].Top + 9f, _label);
         if (s.TotalDemand > 0)
-            text.DrawPlain(canvas, $"{s.TotalDemand:0.##} m³/h", r.Left + Pad, rows[7].Bottom - 4f, _value);
+            text.DrawPlain(canvas, $"{s.TotalDemand:0.##} m³/h", r.Left + Pad, rows[6].Bottom - 4f, _value);
+    }
+
+    /// <summary>
+    /// خانه‌ی «شماره نقشه»: برچسب و شماره در راست، کد QR در چپ، نام طراح در پایین.
+    /// </summary>
+    /// <remarks>
+    /// محتوای QR همان <see cref="ProjectMetadata.DrawingCodePayload"/> است که ستون
+    /// میانه‌ی برگه هم چاپ می‌کند — یک منبع. طراح نام مشتری لایسنسی است که نقشه را
+    /// ثبت کرده (<c>Registration.CustomerName</c>)؛ نقشه‌ی ثبت‌نشده طراحی ندارد.
+    /// </remarks>
+    private void DrawDrawingNumber(SKCanvas canvas, SKRect row, ProjectMetadata m)
+    {
+        float right = row.Right - Pad;
+        string? number = m.DrawingCodePayload();
+
+        float qrRight = row.Left + 2f;
+        if (number is not null)
+        {
+            float side = Math.Min(row.Height - 6f, row.Width * 0.46f);
+            var qr = new SKRect(row.Left + 3f, row.MidY - side / 2f, row.Left + 3f + side, row.MidY + side / 2f);
+            if (QrBox.Draw(canvas, qr, number) is not null) qrRight = qr.Right + 3f;
+        }
+
+        float textWidth = right - qrRight - 2f;
+        text.Draw(canvas, "شماره نقشه :", right, row.Top + 10f, _label);
+        if (number is not null)
+        {
+            // شماره هرگز با «…» کوتاه نمی‌شود؛ قلم کوچک می‌شود تا کامل جا شود.
+            using var big = new SKPaint { Color = Ink, TextSize = 9f, IsAntialias = true, FakeBoldText = true };
+            float measured = text.Measure(number, big);
+            if (measured > textWidth && measured > 0) big.TextSize *= textWidth / measured * 0.98f;
+            text.Draw(canvas, number, right, row.Top + row.Height * 0.52f, big);
+        }
+
+        if (m.Registration?.CustomerName is { Length: > 0 } designer)
+        {
+            text.Draw(canvas, "طراح :", right, row.Bottom - 12f, _label);
+            text.Draw(canvas, designer, right, row.Bottom - 4f, _small, TextAnchor.Right, textWidth);
+        }
     }
 
     // ==================== ابزارهای کمکی ====================

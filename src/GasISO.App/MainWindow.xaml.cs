@@ -1687,6 +1687,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         try
         {
             _license.Endorse(_metadata, dialog.Kind, stamp.Image, dialog.InspectorName, dialog.InspectorCode);
+            // مهر شرکت با نام و آدرس همان شرکت روی برگه می‌آید (نقشه‌ی طراحی‌شده‌ی بازرس).
+            if (dialog.Kind == StampKind.Company && dialog.Company is { } company)
+                _metadata.Contractor?.CopyDetailsFrom(company);
         }
         catch (LicenseException ex)
         {
