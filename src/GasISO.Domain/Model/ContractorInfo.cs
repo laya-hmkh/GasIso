@@ -95,6 +95,23 @@ public sealed class ContractorInfo
         UnionStamp = UnionStamp.Copy()
     };
 
+    /// <summary>
+    /// نام، کد، مدیرعامل، آدرس و تلفن را از شرکت دیگری می‌گیرد — مهرها دست نمی‌خورند.
+    /// </summary>
+    /// <remarks>
+    /// برای نقشه‌ای که بازرس طراحی کرده و شرکت مجری بعداً مهرش را می‌زند
+    /// (۱۴۰۵/۰۸/۲۵): مهر شرکت روی برگه بی نام و آدرس همان شرکت بی‌معناست. این
+    /// مشخصات زیر مُهر ثبت نیستند، پس نوشتنشان نقشه را «دستکاری‌شده» نمی‌کند.
+    /// </remarks>
+    public void CopyDetailsFrom(ContractorInfo other)
+    {
+        CompanyCode = other.CompanyCode;
+        CompanyName = other.CompanyName;
+        CeoName = other.CeoName;
+        Address = other.Address;
+        Phone = other.Phone;
+    }
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,

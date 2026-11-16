@@ -12,6 +12,28 @@ public class ContractorDirectoryTests
     private static ContractorInfo Company(string code, string name) =>
         new() { CompanyCode = code, CompanyName = name, CeoName = "مدیر " + name };
 
+    /// <summary>
+    /// مهر شرکت روی نقشه‌ی بازرس: نام و آدرس شرکت می‌آید، مهرهای نقشه دست نمی‌خورند.
+    /// </summary>
+    [Fact]
+    public void CopyDetailsFrom_TakesDetails_KeepsStamps()
+    {
+        var stamp = EmbeddedImage.FromBytes([1, 2, 3], "stamp.png");
+        var onSheet = new ContractorInfo { CompanyName = "بازرس", Stamp = stamp };
+        var company = Company("22", "گاز پویا");
+        company.Address = "کرمانشاه، خیابان مدرس";
+        company.Phone = "08312345678";
+
+        onSheet.CopyDetailsFrom(company);
+
+        Assert.Equal("گاز پویا", onSheet.CompanyName);
+        Assert.Equal("22", onSheet.CompanyCode);
+        Assert.Equal("مدیر گاز پویا", onSheet.CeoName);
+        Assert.Equal("کرمانشاه، خیابان مدرس", onSheet.Address);
+        Assert.Equal("08312345678", onSheet.Phone);
+        Assert.Same(stamp, onSheet.Stamp);
+    }
+
     [Fact]
     public void SavedCompany_IsFoundByItsCode()
     {

@@ -31,6 +31,12 @@ public partial class StampDialog : Window
     public string? InspectorName { get; private set; }
     public string? InspectorCode { get; private set; }
 
+    /// <summary>
+    /// برای مهر شرکت: شرکتی که این مهر از آنِ اوست (مشخصات مجری یا دفترچه)، تا نام و
+    /// آدرسش هم روی برگه بیاید؛ مهرِ «مهرهای من» به مشخصات مجری جاری نسبت داده می‌شود.
+    /// </summary>
+    public ContractorInfo? Company { get; private set; }
+
     internal StampDialog(LicenseService license, ProjectMetadata meta, OwnStampBook book, Action saveBook,
                          ContractorInfo? contractor = null, ContractorDirectory? directory = null)
     {
@@ -140,6 +146,17 @@ public partial class StampDialog : Window
             .ToList();
     }
 
+    private ContractorInfo? CompanyOf(EmbeddedImage image)
+    {
+        string? hash = StampHash.Of(image);
+        var companies = new List<ContractorInfo>();
+        if (_contractor is not null) companies.Add(_contractor);
+        if (_directory is not null) companies.AddRange(_directory.Companies);
+
+        return companies.FirstOrDefault(c => !c.Stamp.IsEmpty && StampHash.Of(c.Stamp) == hash)
+               ?? (string.IsNullOrWhiteSpace(_contractor?.CompanyName) ? null : _contractor);
+    }
+
     /// <summary>
     /// مهر شرکت به نام شرکتِ روی برگه؛ اگر کس دیگری با لایسنس خودش زده (یک نفر برای چند
     /// شرکت، ۱۴۰۵/۰۸/۱۶)، نام دارنده‌ی لایسنس هم کنارش — وگرنه «شرکت (شرکت الف)» برای
@@ -172,6 +189,7 @@ public partial class StampDialog : Window
         Stamp = stamp;
         InspectorName = Kind == StampKind.Inspector ? name : null;
         InspectorCode = Kind == StampKind.Inspector ? code : null;
+        Company = Kind == StampKind.Company ? CompanyOf(stamp.Image) : null;
         DialogResult = true;
     }
 }

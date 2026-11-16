@@ -22,7 +22,8 @@ public sealed class SheetRenderer(PersianText text)
     private readonly InspectionSheetRenderer _inspection = new(text);
 
     /// <summary>صفحه‌ی دوم برگه — فرم بازرسی، A3 ایستاده.</summary>
-    public void RenderInspection(SKCanvas canvas, ProjectMetadata meta) => _inspection.Render(canvas, meta);
+    public void RenderInspection(SKCanvas canvas, ProjectMetadata meta, DrawingSummary? summary = null) =>
+        _inspection.Render(canvas, meta, summary);
 
     /// <param name="consumers">
     /// فهرست کامل مصرف‌کننده‌ها برای جدول کادر عنوان (همه‌ی ده نوع، مثل برگه‌ی
@@ -44,7 +45,7 @@ public sealed class SheetRenderer(PersianText text)
         // کروکی؛ پایین ایزومتریک (چپ) و کادر عنوان (راست). نک. SheetLayout.
         DrawPlan(canvas, SheetLayout.PlanArea, meta, plan);
         _titleBlock.RenderObligations(canvas, SheetLayout.ObligationsArea, meta);
-        _capacityTable.Render(canvas, SheetLayout.CapacityArea, capacity);
+        _capacityTable.Render(canvas, SheetLayout.CapacityArea, capacity, contractor.Stamp);
         _titleBlock.RenderNotes(canvas, SheetLayout.NotesArea, summary, meta);
         DrawSketch(canvas, SheetLayout.SketchArea, meta);
         DrawIsometric(canvas, SheetLayout.IsometricArea, network, meta);
@@ -258,13 +259,11 @@ public sealed class SheetRenderer(PersianText text)
             y -= big.TextSize + 14f;
         }
 
-        // ---- نوع اجرا، در کادر دولبه — مثل نمونه
-        string install = meta.Installation switch
-        {
-            InstallationType.Concealed => "اجرا بصورت توکار",
-            InstallationType.Exposed => "اجرا بصورت روکار",
-            _ => "اجرا بصورت توکار / روکار"
-        };
+        // ---- نوع اجرا، در کادر دولبه — مثل نمونه. خواست کارفرما (۱۴۰۵/۰۸/۲۵): اگر
+        // «توکار» زده شده توکار، وگرنه روکار — دیگر «توکار / روکار» دوپهلو چاپ نمی‌شود.
+        string install = meta.Installation == InstallationType.Concealed
+            ? "اجرا بصورت توکار"
+            : "اجرا بصورت روکار";
         float boxW = Math.Min(text.Measure(install, caption) + 16f, strip.Width - pad);
         var box = new SKRect(cx - boxW / 2f, y - 18f, cx + boxW / 2f, y);
         canvas.DrawRect(box, line);

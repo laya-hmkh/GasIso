@@ -90,7 +90,10 @@ public sealed class InspectionSheetRenderer(PersianText text)
         "هزینه بازرسی نوبت اول مبلغ سوم"
     ];
 
-    public void Render(SKCanvas canvas, ProjectMetadata meta)
+    /// <param name="summary">
+    /// خلاصه‌ی نقشه، برای «تعداد گاز سوزها»؛ بی‌آن این خانه خالی می‌ماند.
+    /// </param>
+    public void Render(SKCanvas canvas, ProjectMetadata meta, DrawingSummary? summary = null)
     {
         canvas.Clear(SKColors.White);
         using var frame = new SKPaint
@@ -104,8 +107,8 @@ public sealed class InspectionSheetRenderer(PersianText text)
         var topBox = new SKRect(left, top, right, top + SampleTopBox * k);
         var bottomBox = new SKRect(left, topBox.Bottom + SampleGap * k, right, bottom);
 
-        DrawTopBox(canvas, topBox, meta);
-        DrawBottomBox(canvas, bottomBox);
+        DrawTopBox(canvas, topBox, meta, summary);
+        DrawBottomBox(canvas, bottomBox, meta);
         SheetFooter.Draw(canvas, text, Frame);
     }
 
@@ -113,7 +116,13 @@ public sealed class InspectionSheetRenderer(PersianText text)
     //  کادر بالا: مالک و آدرس، جدول موارد بازرسی، چهار نوبت
     // ======================================================================
 
-    private void DrawTopBox(SKCanvas canvas, SKRect r, ProjectMetadata meta)
+    /// <remarks>
+    /// <b>هیچ داده‌ای دو بار وارد نمی‌شود</b> (کارفرما، ۱۴۰۵/۰۸/۲۵): آنچه برنامه از
+    /// صفحه‌ی اول دارد — مالک، آدرس، نوع کار (جوشی/دنده‌ای از اتصالات) و تعداد
+    /// گازسوزها — خودکار پر می‌شود. خانه‌هایی که داوری بازرس در محل‌اند (موقعیت ملک،
+    /// درب، دودکش، مطابقت با نقشه، جدول قبول/مردود) خالی می‌مانند.
+    /// </remarks>
+    private void DrawTopBox(SKCanvas canvas, SKRect r, ProjectMetadata meta, DrawingSummary? summary)
     {
         canvas.DrawRect(r, _border);
         float k = r.Height / SampleTopBox;
@@ -128,11 +137,17 @@ public sealed class InspectionSheetRenderer(PersianText text)
 
         // ---- آدرس
         text.Draw(canvas, "آدرس:", r.Right - pad, yAddress - 6f, _bold);
+        float addressRight = r.Right - pad - text.Measure("آدرس:", _bold) - 6f;
+        text.Draw(canvas, Blank(meta.OwnerAddress), addressRight, yAddress - 6f, _value,
+                  TextAnchor.Right, addressRight - r.Left - pad);
         canvas.DrawLine(r.Left, yAddress, r.Right, yAddress, _grid);
 
         // ---- مالک | موقعیت ملک | درب قابل دسترس کلیه طبقات
         float ownerBase = yOwner - 5.5f;
         text.Draw(canvas, "مالک:", r.Right - pad, ownerBase, _bold);
+        float ownerRight = r.Right - pad - text.Measure("مالک:", _bold) - 6f;
+        text.Draw(canvas, Blank(meta.OwnerName), ownerRight, ownerBase, _value,
+                  TextAnchor.Right, ownerRight - xGrid - pad);
         canvas.DrawLine(xGrid, yAddress, xGrid, r.Bottom, _grid);
         canvas.DrawLine(xSide, yAddress, xSide, yOwner, _grid);
         FitInline(canvas, xGrid - pad, ownerBase, xGrid - xSide - pad * 2, _bold,
@@ -142,13 +157,18 @@ public sealed class InspectionSheetRenderer(PersianText text)
         canvas.DrawLine(r.Left, yOwner, r.Right, yOwner, _grid);
 
         // ---- چک‌لیست سمت راست، هم‌ارتفاع سرستون جدول
+        // نوع کار از اتصالات صفحه‌ی اول؛ تعداد گازسوزها از جدول مصرف‌کننده‌ها.
+        var kinds = Enum.GetValues<FittingKind>();
+        bool welded = kinds.Any(k => meta.Fittings[k].Welded > 0);
+        bool threaded = kinds.Any(k => meta.Fittings[k].Threaded > 0);
+        int appliances = summary?.TotalConsumerCount ?? 0;
         string[][] checklist =
         [
             ["انجام کار مطابق نقشه تایید شده می باشد", "[]", "نمی باشد", "[]"],
             ["دودکش برای گازسوزها", "_16", "نصب شده", "[]", "نشده", "[]"],
             ["مسیر لوله ها از حریم همسایه عبور می کند", "[]", "نمی کند", "[]"],
-            ["نوع کار", "_30", "جوشی", "[]", "دنده ای", "[]"],
-            ["تعداد گاز سوزها:"]
+            ["نوع کار", "_30", "جوشی", welded ? "[x]" : "[]", "دنده ای", threaded ? "[x]" : "[]"],
+            appliances > 0 ? ["تعداد گاز سوزها:", "~" + ToPersianDigits(appliances)] : ["تعداد گاز سوزها:"]
         ];
         float step = (yHeader - yOwner) / (checklist.Length + 0.3f);
         for (int i = 0; i < checklist.Length; i++)
@@ -314,7 +334,7 @@ public sealed class InspectionSheetRenderer(PersianText text)
     //  کادر پایین: تأیید لوله‌کشی، تأیید رییس بازرسی، مقررات، ملاحظات
     // ======================================================================
 
-    private void DrawBottomBox(SKCanvas canvas, SKRect r)
+    private void DrawBottomBox(SKCanvas canvas, SKRect r, ProjectMetadata meta)
     {
         canvas.DrawRect(r, _border);
         float xLabel = r.Right - r.Width * 0.05f;
@@ -337,24 +357,62 @@ public sealed class InspectionSheetRenderer(PersianText text)
             if (i < shares.Length - 1) canvas.DrawLine(r.Left, y, r.Right, y, _grid);
         }
 
-        DrawPipingApproval(canvas, sections[0]);
+        DrawPipingApproval(canvas, sections[0], meta);
         DrawChiefApproval(canvas, sections[1]);
         DrawRegulations(canvas, sections[2]);
         // ملاحظات: خالی.
     }
 
-    private void DrawPipingApproval(SKCanvas canvas, SKRect r)
+    private static readonly string[] Ordinals = ["اول", "دوم", "سوم", "چهارم"];
+
+    /// <summary>
+    /// «تایید لوله‌کشی». با تأیید یک نوبت (۱۴۰۵/۰۸/۲۵) از همان نوبت پر می‌شود: شماره‌ی
+    /// نوبت، تاریخ، نام بازرس، شماره‌ی کارمندی و مهر بازرس؛ وگرنه خالی، برای پر کردن دستی.
+    /// </summary>
+    /// <remarks>
+    /// اگر چند نوبت «تأیید» داشته باشند، <b>آخرین</b> آن‌ها مبناست — تأییدی که پرونده
+    /// را بسته است.
+    /// </remarks>
+    private void DrawPipingApproval(SKCanvas canvas, SKRect r, ProjectMetadata meta)
     {
         float right = r.Right - 8f, w = r.Width;
+        int index = meta.Inspections.FindLastIndex(x => x.Outcome == InspectionOutcome.Approved);
+        var approved = index >= 0 ? meta.Inspections[index] : null;
+        string? date = Blank(approved?.Date);
+
+        string[] dateItems = date is null ? ["_8", "/", "_14", "/", "_50"] : ["~" + date];
         FitInline(canvas, right, r.Top + r.Height * 0.26f, w - 16f, _bold,
-                  "پرونده فوق در نوبت", "_60", "بازرسی در تاریخ", "_8", "/", "_14", "/", "_50",
-                  "که طبق استانداردهای شرکت ملی گاز ایران اجرا گردیده بود مورد تأیید قرار گرفت.");
+                  ["پرونده فوق در نوبت", approved is null ? "_60" : "~" + Ordinals[index], "بازرسی در تاریخ",
+                   .. dateItems,
+                   "که طبق استانداردهای شرکت ملی گاز ایران اجرا گردیده بود مورد تأیید قرار گرفت."]);
+
         float y = r.Top + r.Height * 0.55f;
-        text.Draw(canvas, "نام بازرس:", right, y, _bold);
-        text.Draw(canvas, "شماره کارمندی:", right - w * 0.37f, y, _bold);
-        text.Draw(canvas, "تاریخ:", right - w * 0.61f, y, _bold);
-        text.Draw(canvas, "مهر و امضاء", right - w * 0.77f, y, _bold);
+        (string Label, float Right, float Left, string? Value)[] fields =
+        [
+            ("نام بازرس:", right, right - w * 0.37f, Blank(approved?.InspectorName)),
+            ("شماره کارمندی:", right - w * 0.37f, right - w * 0.61f, Blank(approved?.EmployeeNumber)),
+            ("تاریخ:", right - w * 0.61f, right - w * 0.77f, date)
+        ];
+        foreach (var f in fields)
+        {
+            text.Draw(canvas, f.Label, f.Right, y, _bold);
+            float valueRight = f.Right - text.Measure(f.Label, _bold) - 4f;
+            if (f.Value is not null)
+                text.Draw(canvas, f.Value, valueRight, y, _value, TextAnchor.Right, valueRight - f.Left - 6f);
+        }
+
+        float stampLabel = right - w * 0.77f;
+        text.Draw(canvas, "مهر و امضاء", stampLabel, y, _bold);
+        // مهر ثابت بازرس، کنار «مهر و امضاء» — مثل خانه‌ی همان نوبت در جدول بالا.
+        if (approved is not null)
+        {
+            float labelLeft = stampLabel - text.Measure("مهر و امضاء", _bold) - 4f;
+            FitImage(canvas, meta.InspectorStamp,
+                     new SKRect(r.Left + 6f, r.Top + 3f, labelLeft, r.Bottom - 3f));
+        }
     }
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     private void DrawChiefApproval(SKCanvas canvas, SKRect r)
     {
@@ -395,19 +453,30 @@ public sealed class InspectionSheetRenderer(PersianText text)
     // ==================== ابزارهای کمکی ====================
 
     /// <summary>
-    /// متن پشت‌سرهم از راست به چپ. <c>"[]"</c> مربع انتخاب برداری است و
-    /// <c>"_N"</c> فاصله‌ی خالی N پوینتی (جای نوشتن دستی).
+    /// متن پشت‌سرهم از راست به چپ. <c>"[]"</c> مربع انتخاب برداری است،
+    /// <c>"_N"</c> فاصله‌ی خالی N پوینتی (جای نوشتن دستی) و <c>"~متن"</c> مقداری
+    /// که برنامه پر کرده (به رنگ مقدارها).
     /// </summary>
     /// <returns>عرض کل.</returns>
     private float Inline(SKCanvas canvas, float right, float y, SKPaint paint, bool draw, params string[] items)
     {
         float x = right;
+        using var value = new SKPaint
+        { Color = _value.Color, TextSize = paint.TextSize, IsAntialias = true, FakeBoldText = true };
         foreach (var item in items)
         {
-            if (item == "[]")
+            if (item.StartsWith('~'))
+            {
+                x -= 2f;
+                if (draw) text.Draw(canvas, item[1..], x, y, value);
+                x -= text.Measure(item[1..], value) + 5f;
+            }
+            else if (item is "[]" or "[x]")
             {
                 float s = paint.TextSize * 0.85f;
-                if (draw) canvas.DrawRect(new SKRect(x - s, y - s * 0.92f, x, y + s * 0.08f), _box);
+                var square = new SKRect(x - s, y - s * 0.92f, x, y + s * 0.08f);
+                if (draw) canvas.DrawRect(square, _box);
+                if (draw && item == "[x]") DrawTick(canvas, square);
                 x -= s + 5f;
             }
             else if (item.StartsWith('_') && float.TryParse(item[1..], out float gap))
@@ -460,6 +529,23 @@ public sealed class InspectionSheetRenderer(PersianText text)
         float x = area.MidX - w / 2, y = area.MidY - h / 2;
         using var paint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true };
         canvas.DrawImage(picture, new SKRect(x, y, x + w, y + h), paint);
+    }
+
+    /// <summary>تیک برداری درون مربع، به رنگ مقدارها (پرشده از برنامه).</summary>
+    private void DrawTick(SKCanvas canvas, SKRect box)
+    {
+        using var tick = new SKPaint
+        {
+            Color = _value.Color, StrokeWidth = Math.Max(0.8f, box.Width * 0.16f),
+            Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
+            IsAntialias = true
+        };
+        float w = box.Width, h = box.Height;
+        using var path = new SKPath();
+        path.MoveTo(box.Left + w * 0.20f, box.Top + h * 0.52f);
+        path.LineTo(box.Left + w * 0.43f, box.Bottom - h * 0.20f);
+        path.LineTo(box.Right - w * 0.12f, box.Top + h * 0.16f);
+        canvas.DrawPath(path, tick);
     }
 
     private static string ToPersianDigits(int n) =>

@@ -59,7 +59,7 @@ public sealed class SheetExporter(SheetRenderer renderer)
 
             // صفحه‌ی دوم: فرم بازرسی، A3 ایستاده (۱۴۰۵/۰۸/۲۵).
             canvas = document.BeginPage(InspectionSheetRenderer.WidthPt, InspectionSheetRenderer.HeightPt);
-            renderer.RenderInspection(canvas, meta);
+            renderer.RenderInspection(canvas, meta, summary);
             document.EndPage();
             document.Close();
             stream.Flush();
@@ -129,7 +129,7 @@ public sealed class SheetExporter(SheetRenderer renderer)
         string second = SecondPagePath(path);
         WriteSafely(second, "تصویر صفحه‌ی دوم", temp => WriteImage(temp, second, dpi, quality,
             InspectionSheetRenderer.WidthPt, InspectionSheetRenderer.HeightPt,
-            canvas => renderer.RenderInspection(canvas, meta)));
+            canvas => renderer.RenderInspection(canvas, meta, summary)));
     }
 
     /// <summary>نام فایل صفحه‌ی دوم در خروجی تصویری: «نام-صفحه۲.jpg» کنار اولی.</summary>
