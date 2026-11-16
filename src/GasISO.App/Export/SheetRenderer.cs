@@ -19,22 +19,37 @@ public sealed class SheetRenderer(PersianText text)
     private readonly ImageBox _imageBox = new(text);
     private readonly PlanRenderer _planRenderer = new(text);
     private readonly CapacityTableRenderer _capacityTable = new(text);
+    private readonly InspectionSheetRenderer _inspection = new(text);
 
+    /// <summary>صفحه‌ی دوم برگه — فرم بازرسی، A3 ایستاده.</summary>
+    public void RenderInspection(SKCanvas canvas, ProjectMetadata meta) => _inspection.Render(canvas, meta);
+
+    /// <param name="consumers">
+    /// فهرست کامل مصرف‌کننده‌ها برای جدول کادر عنوان (همه‌ی ده نوع، مثل برگه‌ی
+    /// نمونه)؛ بی‌آن فقط مصرف‌کننده‌های خود نقشه چاپ می‌شوند.
+    /// </param>
     public void Render(SKCanvas canvas, GasNetwork network, DrawingSummary summary,
                        ProjectMetadata meta, ContractorInfo contractor,
-                       BuildingPlan? plan = null, CapacityTable? capacity = null)
+                       BuildingPlan? plan = null, CapacityTable? capacity = null,
+                       IReadOnlyList<ConsumerType>? consumers = null)
     {
         canvas.Clear(SKColors.White);
 
         using var frame = new SKPaint
         { Color = SKColors.Black, StrokeWidth = 1.4f, Style = SKPaintStyle.Stroke, IsAntialias = true };
         canvas.DrawRect(SheetLayout.Frame, frame);
+        SheetFooter.Draw(canvas, text, SheetLayout.Frame);
 
+        // چیدمان برگه‌ی نمونه‌ی کارفرما: بالا پلان، تعهدات، جدول ظرفیت، توضیحات و
+        // کروکی؛ پایین ایزومتریک (چپ) و کادر عنوان (راست). نک. SheetLayout.
+        DrawPlan(canvas, SheetLayout.PlanArea, meta, plan);
+        _titleBlock.RenderObligations(canvas, SheetLayout.ObligationsArea, meta);
+        _capacityTable.Render(canvas, SheetLayout.CapacityArea, capacity);
+        _titleBlock.RenderNotes(canvas, SheetLayout.NotesArea, summary, meta);
+        DrawSketch(canvas, SheetLayout.SketchArea, meta);
         DrawIsometric(canvas, SheetLayout.IsometricArea, network, meta);
-        DrawPlanAndSketch(canvas, SheetLayout.PlanArea, meta, plan);
-        if (capacity is not null)
-            _capacityTable.Render(canvas, SheetLayout.CapacityBand, capacity);
-        _titleBlock.Render(canvas, SheetLayout.TitleBlock, summary, meta, contractor);
+        _titleBlock.RenderTitleBlock(canvas, SheetLayout.TitleBlock, summary, meta, contractor,
+                                     consumers, capacity);
     }
 
     /// <summary>نقشه‌ی ایزومتریک، مقیاس‌شده تا در ناحیه‌ی خود جا شود.</summary>
@@ -55,18 +70,14 @@ public sealed class SheetRenderer(PersianText text)
     private void DrawIsometric(SKCanvas canvas, SKRect area, GasNetwork network,
                                ProjectMetadata meta)
     {
-        using var boxPaint = new SKPaint
-        { Color = new SKColor(0xCC, 0xCC, 0xCC), StrokeWidth = 0.6f, Style = SKPaintStyle.Stroke };
-        canvas.DrawRect(area, boxPaint);
-
-        // کد شماره‌ی نقشه پیش از خروج زودهنگام کشیده می‌شود: برگه‌ی بدون لوله
-        // هم هویت خودش را دارد و باید قابل شناسایی باشد.
+        // مثل برگه‌ی نمونه، ایزومتریک کادر جدا ندارد؛ ستون باریکی در لبه‌ی راستش
+        // نوع اجرا (توکار/روکار)، شماره‌ی نقشه و کد QR آن را نگه می‌دارد.
         //
-        // نوار QR از ناحیه‌ی ترسیم **کم می‌شود**، نه اینکه روی نقشه بنشیند.
-        // مقیاس نقشه طوری حساب می‌شود که کل کادر را پر کند و روی نقشه‌ی شلوغ
-        // لوله‌ها تا لبه می‌آیند؛ کد روی آن‌ها، لوله یا عددی را می‌پوشاند —
-        // روی سندی که مهر و امضا می‌شود، پوشاندن بدتر از نبودن است.
-        var plot = DrawDrawingNumberCode(canvas, area, meta);
+        // این ستون پیش از خروج زودهنگام کشیده می‌شود: برگه‌ی بدون لوله هم هویت
+        // خودش را دارد. و از ناحیه‌ی ترسیم **کم می‌شود**، نه اینکه روی نقشه
+        // بنشیند — مقیاس نقشه کل کادر را پر می‌کند و کد روی نقشه‌ی شلوغ لوله یا
+        // عددی را می‌پوشاند؛ روی سندی که مهر و امضا می‌شود، پوشاندن بدتر از نبودن است.
+        var plot = DrawNumberStrip(canvas, area, meta);
 
         if (network.Pipes.Count == 0) return;
 
@@ -198,54 +209,71 @@ public sealed class SheetRenderer(PersianText text)
     /// </remarks>
     private const float DrawingCodeSidePt = 40f;
 
+    /// <summary>سهم ستون شماره‌ی نقشه از پهنای ناحیه‌ی ایزومتریک.</summary>
+    private const float NumberStripRatio = 0.17f;
+
     /// <summary>
-    /// کد QR شماره‌ی نقشه، گوشه‌ی بالا-چپ ناحیه‌ی ایزومتریک.
+    /// ستون راستِ ناحیه‌ی ایزومتریک، از پایین به بالا: کد QR شماره‌ی نقشه با
+    /// عنوان «شماره نقشه»، خود شماره با خط زیرش، و کادر «اجرا بصورت توکار/روکار».
     /// </summary>
     /// <remarks>
     /// <b>محتوای کد دقیقاً همان شماره‌ای است که کاربر وارد کرده</b> — نه لینک و
     /// نه بسته‌ی چندفیلدی. لینک به سامانه‌ی استعلام معنا می‌داد ولی چنین سروری
-    /// هنوز وجود ندارد، و کدی که به هیچ‌جا نمی‌رسد بدتر از نبودنش است. بسته‌ی
-    /// چندفیلدی هم همان اعداد را دو بار روی یک برگه می‌گذاشت، خلاف قاعده‌ی
-    /// «یک منبع حقیقت» که جدول ظرفیت چاپی هم بر پایه‌ی آن ساخته شده.
+    /// هنوز وجود ندارد، و کدی که به هیچ‌جا نمی‌رسد بدتر از نبودنش است.
+    /// خودِ شماره درشت چاپ می‌شود: برگه باید بدون موبایل هم خوانده شود.
     /// <para>
-    /// خودِ شماره <b>زیر کد چاپ می‌شود</b>: برگه باید بدون موبایل هم خوانده شود.
-    /// </para>
-    /// <para>
-    /// <b>یکتایی:</b> شماره‌ی نقشه یک فیلد متنی دستی است؛ این کد آن را حمل
-    /// می‌کند، یکتایی نمی‌سازد. اگر روزی یکتایی واقعی لازم شد، باید شناسه‌ی
-    /// پایدارِ خود فایل در آن برود — تصمیمی که به فرمت فایل دست می‌زند.
+    /// جای این ستون همیشه کنار گذاشته می‌شود، حتی بی‌شماره: نوع اجرا هم اینجاست، و
+    /// اگر نقشه با پر شدن شماره جابه‌جا شود، دو چاپ یک نقشه با هم نمی‌خوانند.
     /// </para>
     /// </remarks>
-    /// <returns>
-    /// ناحیه‌ی باقی‌مانده برای نقشه. اگر شماره‌ی نقشه خالی باشد، هیچ فضایی
-    /// رزرو نمی‌شود و همان <paramref name="area"/> برمی‌گردد — مثل کد موقعیت
-    /// که بدون مختصات اصلاً کشیده نمی‌شود.
-    /// </returns>
-    private SKRect DrawDrawingNumberCode(SKCanvas canvas, SKRect area, ProjectMetadata meta)
+    /// <returns>ناحیه‌ی باقی‌مانده برای نقشه.</returns>
+    private SKRect DrawNumberStrip(SKCanvas canvas, SKRect area, ProjectMetadata meta)
     {
-        // محتوای کد در لایه‌ی دامنه تصمیم گرفته می‌شود، نه اینجا — تا اگر روزی
-        // به لینک استعلام تبدیل شد، رندرر دست نخورد.
-        if (meta.DrawingCodePayload() is not { } number) return area;
-
         const float pad = 6f;
-        float side = Math.Min(DrawingCodeSidePt, area.Height * 0.22f);
-        if (side < 20f) return area;   // کادر آن‌قدر کوچک است که کد خوانا نمی‌شود
-
-        var qr = new SKRect(area.Left + pad, area.Top + pad,
-                            area.Left + pad + side, area.Top + pad + side);
-
-        if (QrBox.Draw(canvas, qr, number) is null) return area;
+        float width = area.Width * NumberStripRatio;
+        var strip = new SKRect(area.Right - width, area.Top, area.Right, area.Bottom);
+        float cx = strip.MidX;
 
         using var caption = new SKPaint
-        { Color = new SKColor(0x77, 0x77, 0x77), TextSize = 6.2f, IsAntialias = true };
-        using var value = new SKPaint
-        { Color = SKColors.Black, TextSize = 8f, IsAntialias = true, FakeBoldText = true };
+        { Color = SKColors.Black, TextSize = 7f, IsAntialias = true, FakeBoldText = true };
+        using var big = new SKPaint
+        { Color = SKColors.Black, TextSize = 15f, IsAntialias = true, FakeBoldText = true };
+        using var line = new SKPaint
+        { Color = SKColors.Black, StrokeWidth = 0.8f, Style = SKPaintStyle.Stroke, IsAntialias = true };
 
-        float textLeft = qr.Right + 5f;
-        text.Draw(canvas, "شماره نقشه", textLeft, qr.Top + 9f, caption, TextAnchor.Left);
-        text.Draw(canvas, number, textLeft, qr.Top + 21f, value, TextAnchor.Left);
+        // ---- کد QR و عنوانش، پایین ستون
+        float y = strip.Bottom - pad;
+        if (meta.DrawingCodePayload() is { } number)
+        {
+            text.Draw(canvas, "شماره نقشه", cx, y, caption, TextAnchor.Center);
+            float side = Math.Min(DrawingCodeSidePt * 1.3f, strip.Width - pad * 2);
+            var qr = new SKRect(cx - side / 2f, y - 10f - side, cx + side / 2f, y - 10f);
+            if (QrBox.Draw(canvas, qr, number) is not null) y = qr.Top - 8f;
 
-        return new SKRect(area.Left, qr.Bottom + pad, area.Right, area.Bottom);
+            // ---- شماره، درشت و زیرخط‌دار
+            float max = strip.Width - pad * 2;
+            text.Draw(canvas, number, cx, y, big, TextAnchor.Center, max);
+            float w = Math.Min(text.Measure(number, big), max);
+            canvas.DrawLine(cx - w / 2f - 3f, y + 4f, cx + w / 2f + 3f, y + 4f, line);
+            y -= big.TextSize + 14f;
+        }
+
+        // ---- نوع اجرا، در کادر دولبه — مثل نمونه
+        string install = meta.Installation switch
+        {
+            InstallationType.Concealed => "اجرا بصورت توکار",
+            InstallationType.Exposed => "اجرا بصورت روکار",
+            _ => "اجرا بصورت توکار / روکار"
+        };
+        float boxW = Math.Min(text.Measure(install, caption) + 16f, strip.Width - pad);
+        var box = new SKRect(cx - boxW / 2f, y - 18f, cx + boxW / 2f, y);
+        canvas.DrawRect(box, line);
+        var inner = box;
+        inner.Inflate(-2.2f, -2.2f);
+        canvas.DrawRect(inner, line);
+        text.Draw(canvas, install, cx, box.MidY + 2.6f, caption, TextAnchor.Center, inner.Width - 4f);
+
+        return new SKRect(area.Left, area.Top, strip.Left, area.Bottom);
     }
 
     /// <summary>
@@ -272,41 +300,84 @@ public sealed class SheetRenderer(PersianText text)
     }
 
     /// <summary>
-    /// سمت راست کاغذ: پلان در بالا و کروکی محل در پایین.
-    /// هر دو در صورت نبود تصویر خالی می‌مانند تا دستی تکمیل شوند.
+    /// پلان — بالا، سمت چپ برگه، بی‌قاب و با عنوان «پلان» زیرش، مثل نمونه.
+    /// اگر نه پلانی کشیده شده نه تصویری هست، کادر خالی می‌ماند تا دستی کشیده شود.
     /// </summary>
-    private void DrawPlanAndSketch(SKCanvas canvas, SKRect area, ProjectMetadata meta,
-                                   BuildingPlan? plan)
+    private void DrawPlan(SKCanvas canvas, SKRect area, ProjectMetadata meta, BuildingPlan? plan)
     {
-        const float gap = 6f;
-        float sketchH = area.Height * 0.28f;
-
-        var planArea = new SKRect(area.Left, area.Top, area.Right, area.Bottom - sketchH - gap);
-        var sketch = new SKRect(area.Left, area.Bottom - sketchH, area.Right, area.Bottom);
-
-        // سه حالت، و هر سه یک کادر پلان دارند:
+        // سه حالت:
         //
         //   تصویر + خطوط  →  تصویر زیر، خطوط رویش (همان چیزی که در ویرایشگر دیده شد)
         //   فقط خطوط      →  پلان دست‌کشیده
         //   فقط تصویر     →  تصویر، جا داده در کادر
         //
-        // حالت اول تازه است. پیش‌تر «خطوط بر تصویر اولویت دارد» بود، یعنی کاربری
-        // که تصویر پلان می‌گذاشت و مسیر لوله را رویش می‌کشید، در خروجی PDF
-        // **تصویر را از دست می‌داد** — بی‌هیچ پیامی، فقط خطوط تنها می‌ماندند.
-        // کارفرما همین را گزارش کرد. جای‌گذاری تصویر از قبل در فایل نقشه ذخیره
-        // می‌شود (PlanBackdrop)، پس بازتولید همان ترکیب روی برگه دقیق است.
+        // پیش‌تر «خطوط بر تصویر اولویت دارد» بود، یعنی کاربری که تصویر پلان
+        // می‌گذاشت و مسیر لوله را رویش می‌کشید، در خروجی PDF **تصویر را از دست
+        // می‌داد**. جای‌گذاری تصویر در فایل نقشه ذخیره می‌شود (PlanBackdrop)، پس
+        // بازتولید همان ترکیب روی برگه دقیق است.
         bool hasDrawing = plan is not null && !plan.IsEmpty;
         using var planImage = ImageLoader.Decode(meta.PlanImage);
 
-        if (hasDrawing && planImage is not null && meta.PlanBackdrop.IsUsable)
-            DrawTracedPlan(canvas, planArea, plan!, planImage, meta.PlanBackdrop);
-        else if (hasDrawing)
-            DrawHandDrawnPlan(canvas, planArea, plan!);
-        else
-            _imageBox.Draw(canvas, planArea, meta.PlanImage, "پلان", 8f);
+        if (!hasDrawing && planImage is null)
+        {
+            _imageBox.Draw(canvas, Inset(area, 6f), null, "پلان", 8f);
+            return;
+        }
 
-        _imageBox.Draw(canvas, sketch, meta.SiteSketch, "کروکی محل", 8f);
-        DrawLocation(canvas, sketch, meta);
+        const float captionH = 16f;
+        var drawing = new SKRect(area.Left, area.Top, area.Right, area.Bottom - captionH);
+        if (hasDrawing && planImage is not null && meta.PlanBackdrop.IsUsable)
+            DrawTracedPlan(canvas, drawing, plan!, planImage, meta.PlanBackdrop);
+        else if (hasDrawing)
+            DrawHandDrawnPlan(canvas, drawing, plan!);
+        else
+            DrawFitted(canvas, Inset(drawing, 8f), planImage!);
+
+        using var caption = new SKPaint
+        { Color = SKColors.Black, TextSize = 9f, IsAntialias = true, FakeBoldText = true };
+        text.Draw(canvas, "پلان", area.MidX, area.Bottom - 5f, caption, TextAnchor.Center);
+    }
+
+    /// <summary>
+    /// کروکی محل — زیر توضیحات، با کد QR و مختصات موقعیت در گوشه‌اش.
+    /// </summary>
+    private void DrawSketch(SKCanvas canvas, SKRect area, ProjectMetadata meta)
+    {
+        using var border = new SKPaint
+        { Color = SKColors.Black, StrokeWidth = 1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
+        canvas.DrawRect(area, border);
+
+        using var caption = new SKPaint
+        { Color = SKColors.Black, TextSize = 8f, IsAntialias = true, FakeBoldText = true };
+        text.Draw(canvas, "کروکی", area.Right - 5f, area.Top + 11f, caption);
+
+        // کد موقعیت ستون چپ را می‌گیرد و تصویر کروکی باقی کادر را، تا هیچ‌کدام
+        // روی دیگری نیفتد.
+        var body = new SKRect(area.Left + 4f, area.Top + 15f, area.Right - 4f, area.Bottom - 4f);
+        float left = DrawLocation(canvas, body, meta);
+        var picture = new SKRect(left, body.Top, body.Right, body.Bottom);
+
+        using var image = ImageLoader.Decode(meta.SiteSketch);
+        if (image is not null && picture.Width > 4 && picture.Height > 4)
+        {
+            canvas.Save();
+            canvas.ClipRect(area);
+            DrawFitted(canvas, picture, image);
+            canvas.Restore();
+        }
+    }
+
+    private static SKRect Inset(SKRect r, float by) =>
+        new(r.Left + by, r.Top + by, r.Right - by, r.Bottom - by);
+
+    /// <summary>تصویر، هم‌نسبت و وسط کادر.</summary>
+    private static void DrawFitted(SKCanvas canvas, SKRect area, SKImage image)
+    {
+        float scale = Math.Min(area.Width / image.Width, area.Height / image.Height);
+        float w = image.Width * scale, h = image.Height * scale;
+        float x = area.MidX - w / 2, y = area.MidY - h / 2;
+        using var paint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true };
+        canvas.DrawImage(image, new SKRect(x, y, x + w, y + h), paint);
     }
 
     /// <summary>
@@ -317,28 +388,31 @@ public sealed class SheetRenderer(PersianText text)
     /// کاغذ مستقیم به همان نقطه روی نقشه می‌رساند. عدد مختصات هم چاپ می‌شود تا
     /// اگر کسی موبایل نداشت یا کد خط خورد، دستی قابل خواندن باشد.
     /// </remarks>
-    private void DrawLocation(SKCanvas canvas, SKRect sketch, ProjectMetadata meta)
+    /// <returns>لبه‌ی راست ستونی که کد گرفته — تصویر کروکی از آنجا شروع می‌شود.</returns>
+    private float DrawLocation(SKCanvas canvas, SKRect body, ProjectMetadata meta)
     {
         var location = meta.Location;
-        if (!location.HasValue) return;
+        if (!location.HasValue) return body.Left;
 
-        float qrSide = Math.Min(sketch.Height - 12f, 46f);
-        if (qrSide < 16f) return;
+        float qrSide = Math.Min(body.Height - 12f, 46f);
+        if (qrSide < 16f) return body.Left;
 
-        var qrArea = new SKRect(
-            sketch.Left + 4f, sketch.Bottom - qrSide - 4f,
-            sketch.Left + 4f + qrSide, sketch.Bottom - 4f);
+        using var coord = new SKPaint
+        { Color = SKColors.Black, TextSize = 5.4f, IsAntialias = true };
+        string coords = location.Format();
+        float coordWidth = text.Measure(coords, coord);
+        float column = Math.Max(qrSide, coordWidth);
+
+        var qrArea = new SKRect(body.Left, body.Bottom - qrSide, body.Left + qrSide, body.Bottom);
 
         // نشان پیش‌فرض است چون سرویس بومی و در دسترس است؛ گوگل‌مپ از ایران
         // قابل اتکا نیست و کد QR باید برای گیرنده‌ی داخلی کار کند.
         // انتخاب نشانی در SiteLocation.QrPayload است، نه اینجا.
         QrBox.Draw(canvas, qrArea, location.QrPayload());
 
-        using var coord = new SKPaint
-        { Color = SKColors.Black, TextSize = 5.4f, IsAntialias = true };
-
         // مختصات لاتین است؛ با DrawPlain تا شکل‌دهی فارسی رویش اثر نگذارد.
-        text.DrawPlain(canvas, location.Format(), qrArea.Right + 4f, sketch.Bottom - 6f, coord);
+        text.DrawPlain(canvas, coords, body.Left, qrArea.Top - 3f, coord);
+        return body.Left + column + 6f;
     }
 
     /// <summary>
@@ -365,14 +439,6 @@ public sealed class SheetRenderer(PersianText text)
     private void DrawTracedPlan(SKCanvas canvas, SKRect area, BuildingPlan plan,
                                 SKImage image, PlanBackdrop backdrop)
     {
-        using var frame = new SKPaint
-        { Color = new SKColor(0x99, 0x99, 0x99), StrokeWidth = 0.5f, Style = SKPaintStyle.Stroke };
-        canvas.DrawRect(area, frame);
-
-        using var caption = new SKPaint
-        { Color = new SKColor(0x77, 0x77, 0x77), TextSize = 8f, IsAntialias = true };
-        text.Draw(canvas, "پلان", area.MidX, area.Top + 10f, caption, TextAnchor.Center);
-
         // کادر تصویر روی دستگاه پلان — همان حسابی که ویرایشگر می‌کند.
         double halfW = image.Width * backdrop.CmPerPixel / 2.0;
         double halfH = image.Height * backdrop.CmPerPixel / 2.0;
@@ -387,7 +453,7 @@ public sealed class SheetRenderer(PersianText text)
         }
 
         const float pad = 14f;
-        var inner = new SKRect(area.Left + pad, area.Top + pad + 8f,
+        var inner = new SKRect(area.Left + pad, area.Top + pad,
                                area.Right - pad, area.Bottom - pad);
 
         double w = Math.Max(maxX - minX, 1), h = Math.Max(maxY - minY, 1);
@@ -419,18 +485,10 @@ public sealed class SheetRenderer(PersianText text)
     /// <summary>پلانی که کاربر در ویرایشگر کشیده، مقیاس‌شده تا در کادر جا شود.</summary>
     private void DrawHandDrawnPlan(SKCanvas canvas, SKRect area, BuildingPlan plan)
     {
-        using var frame = new SKPaint
-        { Color = new SKColor(0x99, 0x99, 0x99), StrokeWidth = 0.5f, Style = SKPaintStyle.Stroke };
-        canvas.DrawRect(area, frame);
-
-        using var caption = new SKPaint
-        { Color = new SKColor(0x77, 0x77, 0x77), TextSize = 8f, IsAntialias = true };
-        text.Draw(canvas, "پلان", area.MidX, area.Top + 10f, caption, TextAnchor.Center);
-
         if (!plan.TryGetBounds(out var min, out var max)) return;
 
         const float pad = 14f;
-        var inner = new SKRect(area.Left + pad, area.Top + pad + 8f,
+        var inner = new SKRect(area.Left + pad, area.Top + pad,
                                area.Right - pad, area.Bottom - pad);
 
         double w = Math.Max(max.X - min.X, 1), h = Math.Max(max.Y - min.Y, 1);

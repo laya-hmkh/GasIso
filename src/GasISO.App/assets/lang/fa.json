@@ -29,7 +29,7 @@
   "Menu.Help.Logs": "پوشه‌ی لاگ‌ها",
   "Menu.Help.About": "درباره‌ی برنامه…",
   "About.Title": "درباره‌ی GasISO",
-  "About.Product": "GasISO — نقشه‌کشی ایزومتریک لوله‌کشی گاز",
+  "About.Product": "GasISO — Gas Piping Isometric Drafting",
   "About.Version": "نگارش {0}",
   "About.Owner": "صاحب نرم‌افزار: مهندس همه خانی",
   "About.Phone": "تلفن تماس: ۰۹۱۸۸۳۰۱۶۹۹",
@@ -112,8 +112,8 @@
   "Status.PipeLength": "طول: {0} سانتی‌متر",
   "Hint.Select": "کلیک: انتخاب گره یا لوله  ·  Delete: حذف",
   "Hint.Pipe": "کلیک: شروع و ادامه  ·  راست‌کلیک یا Esc: پایان زنجیره",
-  "Window.Title": "GasISO — نقشه‌کشی ایزومتریک گاز",
-  "Doc.Untitled": "نقشه‌ی بی‌نام",
+  "Window.Title": "GasISO — Gas Isometric Drafting",
+  "Doc.Untitled": "Untitled",
   "Dialog.Ok": "تأیید",
   "Dialog.Cancel": "انصراف",
   "Dialog.Save": "ذخیره",
@@ -161,6 +161,6 @@
   "License.Stamps": "مهرها: {0}",
   "License.ReadOnly.Received": "این نقشه را «{0}» ثبت کرده است — نقشه قفل است؛ فقط مهر {1} را می‌توانید بزنید (مشخصات ‹ زدن مهر).",
   "License.ReadOnly.ReceivedViewOnly": "این نقشه را «{0}» ثبت کرده است — فقط دیدن و چاپ.",
-  "License.ReadOnly.NoCompany": "لایسنس شما نقش «شرکت» ندارد (نقش‌ها: {0}) — کشیدن و ثبت نقشه ممکن نیست؛ نقشه‌های فرستاده‌شده را باز کنید و مهر بزنید.",
+  "License.ReadOnly.NoCompany": "لایسنس شما نقش «شرکت» یا «بازرس» ندارد (نقش‌ها: {0}) — کشیدن و ثبت نقشه ممکن نیست؛ نقشه‌های فرستاده‌شده را باز کنید و مهر بزنید.",
   "Status.Stamped": "مهر {0} زده و فایل ذخیره شد — {1} توکن باقی‌مانده."
 }

@@ -200,8 +200,15 @@ public static class Prefill
     }
 
     /// <summary>مهرهای درخواست که زیر نقش‌های انتخاب‌شده‌اند.</summary>
-    public static List<LicensedStamp> StampsFor(ActivationRequest request, LicenseRole roles) =>
-        request.Stamps.Where(s => roles.HasFlag(StampRoles.RoleOf(s.Kind))).ToList();
+    /// <summary>مهرهای درخواست برای این نقش‌ها — از اتحادیه فقط اولی (اتحادیه یک مهر دارد).</summary>
+    public static List<LicensedStamp> StampsFor(ActivationRequest request, LicenseRole roles)
+    {
+        var union = request.Stamps.FirstOrDefault(s => s.Kind == StampKind.Union);
+        return request.Stamps
+            .Where(s => roles.HasFlag(StampRoles.RoleOf(s.Kind)))
+            .Where(s => s.Kind != StampKind.Union || ReferenceEquals(s, union))
+            .ToList();
+    }
 
     public static IssueSpec FromTemplate(ActivationRequest request, IssueTemplate template,
                                          IssueRecord? last, DateTime nowUtc, Guid? transferTo = null) =>

@@ -91,11 +91,11 @@ public static class Issuer
             if (!request.Stamps.Any(r => r.Kind == s.Kind && r.Sha256 == s.Sha256))
                 throw new LicenseException("یکی از مهرهای انتخاب‌شده در درخواست مشتری نیست.");
 
-        foreach (var role in StampRoles.All.Where(r => spec.Roles.HasFlag(r)))
-            if (!stamps.Any(s => StampRoles.RoleOf(s.Kind) == role))
-                throw new LicenseException(
-                    $"نقش «{StampRoles.Name(role)}» انتخاب شده ولی هیچ مهر {StampRoles.Name(role)}ی " +
-                    "در درخواست نیست. یا نقش را بردارید یا از مشتری بخواهید مهرش را در درخواست بگذارد.");
+        // اتحادیه یکی است و یک مهر دارد؛ شرکت و بازرس هر چند تا (کارفرما، ۱۴۰۵/۰۸/۱۶).
+        if (stamps.Count(s => s.Kind == StampKind.Union) > 1)
+            throw new LicenseException("اتحادیه فقط یک مهر دارد؛ تیک یکی از مهرهای اتحادیه را بردارید.");
+
+        // نقش بی‌مهر مجاز است (تصمیم کارفرما، ۱۴۰۵/۰۸/۱۵) — پنجره‌ی صدور فقط هشدار می‌دهد.
 
         var from = StartUtc(spec.StartLocal, nowUtc);
         var license = new License

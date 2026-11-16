@@ -102,8 +102,18 @@ public partial class LicenseWindow : Window
         QuotaText.Text = usable ? $"{s.Used} از {s.Quota} مصرف شده · {s.Remaining} باقی‌مانده" : "—";
         QuotaBar.Visibility = usable ? Visibility.Visible : Visibility.Collapsed;
         QuotaBar.Value = s.Quota == 0 ? 0 : (double)s.Used / s.Quota;
-        RolesText.Text = string.Join("    ", StampRoles.All.Select(r =>
-            (license.HasRole(r) ? "☑ " : "☐ ") + StampRoles.Name(r)));
+        // چک‌باکس واقعیِ فقط‌نمایشی، نه نویسه‌های ☑/☐ — آن دو از دو قلم متفاوت می‌آمدند و
+        // مربع خالی کوچک‌تر از تیک‌خورده دیده می‌شد (۱۴۰۵/۰۸/۱۸).
+        RolesPanel.Children.Clear();
+        foreach (var r in StampRoles.All)
+            RolesPanel.Children.Add(new System.Windows.Controls.CheckBox
+            {
+                Content = StampRoles.Name(r),
+                IsChecked = license.HasRole(r),
+                IsHitTestVisible = false,
+                Focusable = false,
+                Margin = new Thickness(0, 0, 14, 0)
+            });
         StampsText.Text = string.Join("، ", StampRoles.All
             .Where(license.HasRole)
             .Select(r => $"{license.StampsOf(StampRoles.KindOf(r)).Count()} مهر {StampRoles.Name(r)}"));
@@ -119,41 +129,43 @@ public partial class LicenseWindow : Window
     /// <summary>
     /// کمبودهای درخواست: برای هر نقش تیک‌خورده دست‌کم یک مهر از همان نوع لازم است.
     /// </summary>
+    /// <summary>کمبودهایی که جلوی ساخت درخواست را می‌گیرند.</summary>
     private static List<string> RequestProblems(ActivationRequest request)
     {
         var problems = new List<string>();
         if (request.Roles == LicenseRole.None)
             problems.Add("دست‌کم یک نقش را تیک بزنید.");
-
-        foreach (var role in StampRoles.All.Where(r => request.Roles.HasFlag(r)))
-        {
-            var kind = StampRoles.KindOf(role);
-            if (request.Stamps.Any(s => s.Kind == kind)) continue;
-            problems.Add(kind == StampKind.Company
-                ? "مهر شرکت پیدا نشد — آن را در «مشخصات ‹ مشخصات مجری» بارگذاری کنید."
-                : $"مهر {StampRoles.Name(kind)} پیدا نشد — آن را با دکمه‌ی «مهرهای من…» بارگذاری کنید.");
-        }
-
         if (request.Stamps.Count > License.MaxStamps)
             problems.Add($"بیش از سقف {License.MaxStamps} مهر — چند شرکت را از دفترچه حذف کنید.");
         return problems;
     }
 
+    /// <summary>
+    /// نقش بی‌مهر: درخواست ساخته می‌شود (تصمیم کارفرما، ۱۴۰۵/۰۸/۱۵) و لایسنسش کار می‌کند،
+    /// فقط مهر آن نقش روی برگه نمی‌آید تا با تمدید اضافه شود.
+    /// </summary>
+    private static List<string> RequestNotes(ActivationRequest request) =>
+        [.. StampRoles.All
+            .Where(r => request.Roles.HasFlag(r) && !request.Stamps.Any(s => s.Kind == StampRoles.KindOf(r)))
+            .Select(r => $"مهر {StampRoles.Name(r)} بارگذاری نشده (اختیاری) — «مهرهای من…». " +
+                         "بی‌آن هم کار می‌کند؛ مهر را بعداً با تمدید اضافه کنید.")];
+
     private void ShowRequestStamps()
     {
         var request = _license.CreateRequest("x", null, RequestedRoles, _contractor, _directory, _own);
         var problems = RequestProblems(request);
+        var notes = RequestNotes(request);
 
         string stamps = string.Join("، ", StampRoles.All
             .Where(r => request.Roles.HasFlag(r))
             .Select(r => $"{request.Stamps.Count(s => s.Kind == StampRoles.KindOf(r))} مهر {StampRoles.Name(r)}"));
 
-        RequestStampsText.Text = problems.Count == 0
-            ? "همراه درخواست: " + stamps
-            : "⚠ " + string.Join("\n⚠ ", problems);
-        RequestStampsText.Foreground = new SolidColorBrush(problems.Count == 0
-            ? Color.FromRgb(0x55, 0x55, 0x55)
-            : Color.FromRgb(0xB0, 0x3A, 0x2E));
+        RequestStampsText.Text = problems.Count > 0
+            ? "⚠ " + string.Join("\n⚠ ", problems)
+            : "همراه درخواست: " + stamps + string.Concat(notes.Select(n => "\nⓘ " + n));
+        RequestStampsText.Foreground = new SolidColorBrush(problems.Count > 0
+            ? Color.FromRgb(0xB0, 0x3A, 0x2E)
+            : notes.Count > 0 ? Color.FromRgb(0x7A, 0x5B, 0x00) : Color.FromRgb(0x55, 0x55, 0x55));
     }
 
     private void OnMyStamps(object sender, RoutedEventArgs e)
@@ -194,7 +206,7 @@ public partial class LicenseWindow : Window
     {
         if (string.IsNullOrWhiteSpace(NameBox.Text))
         {
-            Msg.Show("نام شرکت را بنویسید.", "درخواست فعال‌سازی",
+            Msg.Show("نام دارنده‌ی لایسنس را بنویسید: نام شرکت، نام اتحادیه، یا نام بازرس.", "درخواست فعال‌سازی",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             NameBox.Focus();
             return;
@@ -203,8 +215,7 @@ public partial class LicenseWindow : Window
         var request = _license.CreateRequest(NameBox.Text, CodeBox.Text, RequestedRoles,
                                              _contractor, _directory, _own);
 
-        // لایسنس برای هر نقش دست‌کم یک مهر همان نوع لازم دارد؛ درخواستِ بی‌مهر را
-        // صاحب نرم‌افزار نمی‌تواند صادر کند و فقط یک رفت‌وبرگشت هدر می‌رفت.
+        // فقط نبودِ نقش جلوی درخواست را می‌گیرد؛ نقش بی‌مهر مجاز است.
         if (RequestProblems(request) is { Count: > 0 } problems)
         {
             Msg.Show("این درخواست هنوز کامل نیست:\n\n• " + string.Join("\n• ", problems),

@@ -5,6 +5,22 @@ namespace GasISO.App.Export;
 /// <summary>
 /// ابعاد برگه‌ی نقشه بر حسب <b>پوینت</b> (واحد بومی PDF، ۷۲ در هر اینچ).
 /// </summary>
+/// <remarks>
+/// <b>چیدمان از برگه‌ی نمونه‌ی کارفرما می‌آید</b> (<c>new-appeariance</c>، ۱۴۰۵/۰۸/۲۵):
+/// <code>
+///  ┌──────────────────────────┬──────┬──────────┬──────────┐
+///  │                          │ تعهد │  جدول    │ توضیحات  │
+///  │          پلان            │  ات  │  ظرفیت   ├──────────┤
+///  │                          │ مالک │ تعهد اجناس│  کروکی   │
+///  ├──────────────────────────┴───┬──┴──────────┴──────────┤
+///  │                              │                        │
+///  │         ایزومتریک        [شماره]│      کادر عنوان       │
+///  │                              │                        │
+///  └──────────────────────────────┴────────────────────────┘
+/// </code>
+/// نسبت‌ها از روی همان برگه اندازه گرفته شده‌اند. پیش‌تر ایزومتریک چپ، پلان راست و
+/// جدول ظرفیت و کادر عنوان دو نوار تمام‌عرض پایین بودند.
+/// </remarks>
 public static class SheetLayout
 {
     private const float MmPerInch = 25.4f;
@@ -22,63 +38,44 @@ public static class SheetLayout
     /// <summary>حاشیه‌ی برگه.</summary>
     public static float MarginPt => Mm(8);
 
-    /// <summary>
-    /// ارتفاع نوار کادر عنوان در پایین برگه.
-    /// </summary>
-    /// <remarks>
-    /// از ۸۶ به ۷۴ میلی‌متر کم شد تا ناحیه‌ی ترسیم بزرگ‌تر شود — خواسته‌ی
-    /// کاربران. جا باز شد چون متن تعهدات از ستون مجری به توضیحات رفت و دو
-    /// ردیف تکراری از توضیحات حذف شد.
-    /// </remarks>
-    public static float TitleBlockHeightPt => Mm(74);
-
     /// <summary>کادر بیرونی نقشه.</summary>
     public static SKRect Frame => new(
         MarginPt, MarginPt, WidthPt - MarginPt, HeightPt - MarginPt);
 
-    /// <summary>ناحیه‌ی کادر عنوان — نوار پایین.</summary>
-    public static SKRect TitleBlock => new(
-        Frame.Left, Frame.Bottom - TitleBlockHeightPt, Frame.Right, Frame.Bottom);
+    // نسبت‌های برگه‌ی نمونه، از چپ به راست و از بالا به پایین.
+    private const float TopBandRatio = 0.43f;      // ارتفاع نوار بالا (پلان، تعهدات، جدول، توضیحات)
+    private const float PlanRight = 0.485f;        // پایان پلان / آغاز ستون تعهدات
+    private const float ObligationsRight = 0.595f; // پایان ستون تعهدات / آغاز جدول ظرفیت
+    private const float CapacityRight = 0.805f;    // پایان جدول ظرفیت / آغاز توضیحات و کروکی
+    private const float NotesBottomRatio = 0.52f;  // سهم توضیحات از ستونِ توضیحات و کروکی
+    private const float TitleBlockLeft = 0.674f;   // آغاز کادر عنوان در نیمه‌ی پایین
 
-    /// <summary>
-    /// ارتفاع نوار جدول ظرفیت، بین ناحیه‌ی ترسیم و کادر عنوان.
-    /// </summary>
-    /// <remarks>
-    /// جدول ۳۰ طول × ۹ سایز است. اگر مثل فایل اصلی طول‌ها را در ردیف بچینیم
-    /// بلوکی بلند و باریک می‌شود که روی برگه‌ی افقی A3 جا ندارد. ترانهاده‌اش —
-    /// طول‌ها در ستون، سایزها در ردیف — نواری پهن و کم‌ارتفاع می‌سازد که دقیقاً
-    /// به شکل کاغذ می‌خورد و پلان و کروکی را هم دست‌نخورده می‌گذارد.
-    /// </remarks>
-    public static float CapacityBandHeightPt => Mm(34);
+    private static float X(float ratio) => Frame.Left + Frame.Width * ratio;
+    private static float TopBandBottom => Frame.Top + Frame.Height * TopBandRatio;
 
-    /// <summary>نوار جدول ظرفیت — بالای کادر عنوان.</summary>
-    public static SKRect CapacityBand => new(
-        Frame.Left, TitleBlock.Top - CapacityBandHeightPt, Frame.Right, TitleBlock.Top);
+    /// <summary>پلان — بالا، سمت چپ.</summary>
+    public static SKRect PlanArea => new(Frame.Left, Frame.Top, X(PlanRight), TopBandBottom);
 
-    /// <summary>ناحیه‌ی ترسیم — بالای نوار جدول ظرفیت.</summary>
-    public static SKRect DrawingArea => new(
-        Frame.Left, Frame.Top, Frame.Right, CapacityBand.Top);
+    /// <summary>متن تعهدات و امضای مالک — ستون باریک کنار پلان.</summary>
+    public static SKRect ObligationsArea =>
+        new(X(PlanRight), Frame.Top, X(ObligationsRight), TopBandBottom);
 
-    /// <summary>
-    /// ناحیه‌ی ایزومتریک. طبق راهنما، پلان سمت راست کاغذ قرار می‌گیرد،
-    /// پس ایزومتریک سمت چپ می‌ماند.
-    /// </summary>
-    public static SKRect IsometricArea
-    {
-        get
-        {
-            var a = DrawingArea;
-            return new SKRect(a.Left, a.Top, a.Left + a.Width * 0.58f, a.Bottom);
-        }
-    }
+    /// <summary>جدول ظرفیت لوله (و تعهد اجناس زیرش).</summary>
+    public static SKRect CapacityArea =>
+        new(X(ObligationsRight), Frame.Top, X(CapacityRight), TopBandBottom);
 
-    /// <summary>ناحیه‌ی پلان — سمت راست کاغذ.</summary>
-    public static SKRect PlanArea
-    {
-        get
-        {
-            var a = DrawingArea;
-            return new SKRect(a.Left + a.Width * 0.58f, a.Top, a.Right, a.Bottom);
-        }
-    }
+    /// <summary>توضیحات — گوشه‌ی بالا-راست.</summary>
+    public static SKRect NotesArea => new(
+        X(CapacityRight), Frame.Top, Frame.Right,
+        Frame.Top + (TopBandBottom - Frame.Top) * NotesBottomRatio);
+
+    /// <summary>کروکی محل — زیر توضیحات.</summary>
+    public static SKRect SketchArea =>
+        new(X(CapacityRight), NotesArea.Bottom, Frame.Right, TopBandBottom);
+
+    /// <summary>کادر عنوان — پایین، سمت راست.</summary>
+    public static SKRect TitleBlock => new(X(TitleBlockLeft), TopBandBottom, Frame.Right, Frame.Bottom);
+
+    /// <summary>ایزومتریک — پایین، سمت چپ (شامل ستون شماره‌ی نقشه در لبه‌ی راستش).</summary>
+    public static SKRect IsometricArea => new(Frame.Left, TopBandBottom, X(TitleBlockLeft), Frame.Bottom);
 }

@@ -531,7 +531,8 @@ public partial class MainWindow : Window
                 $"توکن: {license.DrawingQuota}\n" +
                 "مهرها: " + string.Join("، ", StampRoles.All.Where(license.HasRole)
                     .Select(r => $"{license.StampsOf(StampRoles.KindOf(r)).Count()} {StampRoles.Name(r)}")) +
-                (spec.Template is null ? "" : $"\nپایه: الگوی «{spec.Template}» (در سابقه ثبت می‌شود)"),
+                (spec.Template is null ? "" : $"\nپایه: الگوی «{spec.Template}» (در سابقه ثبت می‌شود)") +
+                NoStampNote(license),
                 ok: true);
             IssueButton.IsEnabled = _data is not null;
         }
@@ -539,6 +540,16 @@ public partial class MainWindow : Window
         {
             ShowSummary(ex.Message, ok: false);
         }
+    }
+
+    /// <summary>نقش بی‌مهر مجاز است، ولی صادرکننده باید بداند مهرش چاپ نمی‌شود.</summary>
+    private static string NoStampNote(License license)
+    {
+        var bare = StampRoles.All.Where(r => license.HasRole(r) && !license.StampsOf(StampRoles.KindOf(r)).Any())
+                                 .Select(StampRoles.Name).ToList();
+        return bare.Count == 0
+            ? ""
+            : $"\n⚠ بدون مهر: {string.Join("، ", bare)} — کار می‌کند ولی این مهر روی برگه نمی‌آید تا با تمدید اضافه شود.";
     }
 
     private void ShowSummary(string text, bool? ok)

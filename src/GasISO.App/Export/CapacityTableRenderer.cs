@@ -1,3 +1,4 @@
+using GasISO.Domain.Model;
 using GasISO.Domain.Sizing;
 using SkiaSharp;
 
@@ -7,10 +8,9 @@ namespace GasISO.App.Export;
 /// چاپ جدول ظرفیت لوله روی برگه، به‌عنوان مرجع کنار نقشه.
 /// </summary>
 /// <remarks>
-/// <b>جدول ترانهاده چاپ می‌شود:</b> در فایل مرجع، طول‌ها در ستون سمت راست و
-/// سایزها در سرستون‌اند — بلوکی بلند و باریک با ۳۰ ردیف. روی کاغذ افقی A3 چنین
-/// شکلی جا نمی‌شود مگر با کوچک کردن نقشه. با جابه‌جا کردن محورها، همان داده
-/// نواری پهن و کم‌ارتفاع می‌شود که به شکل کاغذ می‌خورد و خوانا می‌ماند.
+/// <b>چیدمان برگه‌ی نمونه‌ی کارفرما (۱۴۰۵/۰۸/۲۵):</b> جدول ایستاده است — طول‌ها
+/// (L/N) در ستون سمت راست، سایزها در سرستون — و زیرش تعهد اجناس شرکت مجری با جای
+/// «مهر و امضاء». پیش‌تر جدول ترانهاده و نواری تمام‌عرض بالای کادر عنوان بود.
 /// <para>
 /// اعداد <b>عیناً</b> از همان داده‌ای می‌آیند که موتور سایزبندی استفاده می‌کند،
 /// نه از یک نسخه‌ی جداگانه — وگرنه روزی جدولِ چاپ‌شده و جدولِ محاسبه از هم
@@ -20,87 +20,96 @@ namespace GasISO.App.Export;
 public sealed class CapacityTableRenderer(PersianText text)
 {
     private static readonly SKColor Ink = new(0x11, 0x11, 0x11);
-    private static readonly SKColor Line = new(0x44, 0x44, 0x44);
-    private static readonly SKColor Muted = new(0x66, 0x66, 0x66);
-    private static readonly SKColor HeaderFill = new(0xEE, 0xEE, 0xEE);
+    private static readonly SKColor Line = new(0x33, 0x33, 0x33);
+    private static readonly SKColor Muted = new(0x55, 0x55, 0x55);
 
-    public void Render(SKCanvas canvas, SKRect area, CapacityTable table)
+    /// <summary>سهم کادر تعهد اجناس از ارتفاع ستون جدول.</summary>
+    private const float UndertakingRatio = 0.12f;
+
+    public void Render(SKCanvas canvas, SKRect area, CapacityTable? table)
     {
         using var border = new SKPaint
-        { Color = SKColors.Black, StrokeWidth = 1.1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
+        { Color = SKColors.Black, StrokeWidth = 1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
         using var hair = new SKPaint
         { Color = Line, StrokeWidth = 0.4f, Style = SKPaintStyle.Stroke, IsAntialias = true };
-        using var fill = new SKPaint { Color = HeaderFill, Style = SKPaintStyle.Fill };
 
         canvas.DrawRect(area, border);
 
-        const float pad = 4f;
-        float right = area.Right - pad;
+        float boxTop = area.Bottom - area.Height * UndertakingRatio;
+        DrawUndertaking(canvas, new SKRect(area.Left, boxTop, area.Right, area.Bottom), border);
 
-        using var head = new SKPaint
-        { Color = Ink, TextSize = 7f, IsAntialias = true, FakeBoldText = true };
-        using var note = new SKPaint { Color = Muted, TextSize = 5.2f, IsAntialias = true };
+        if (table is null || table.Rows.Count == 0) return;
+        DrawTable(canvas, new SKRect(area.Left, area.Top, area.Right, boxTop), table, hair);
+    }
 
-        text.Draw(canvas, "جدول ظرفیت لوله", right, area.Top + 10f, head);
-        text.Draw(canvas, "ظرفیت بر حسب مترمکعب بر ساعت · L/N طول مسیر بر حسب متر",
-                  right - text.Measure("جدول ظرفیت لوله", head) - 8f, area.Top + 10f, note);
-
-        float tableTop = area.Top + 14f;
-        float tableBottom = area.Bottom - pad;
-
+    private void DrawTable(SKCanvas canvas, SKRect r, CapacityTable table, SKPaint hair)
+    {
         var rows = table.Rows;
         var sizes = table.Sizes;
 
-        // یک ردیف سرستون برای طول‌ها، به‌علاوه‌ی یک ردیف برای هر سایز.
-        float rowHeight = (tableBottom - tableTop) / (sizes.Count + 1);
+        // ستون‌ها از راست: L/N، سپس سایزها صعودی به سمت چپ — همان ترتیب نمونه.
+        int columns = sizes.Count + 1;
+        float colWidth = r.Width / columns;
+        float rowHeight = r.Height / (rows.Count + 1);
 
-        // ستون برچسب سمت راست است چون برگه راست‌به‌چپ خوانده می‌شود؛
-        // طول‌ها از راست به چپ صعودی می‌روند.
-        float labelWidth = 34f;
-        float dataRight = right - labelWidth;
-        float colWidth = (dataRight - (area.Left + pad)) / rows.Count;
+        float cellSize = Math.Min(5.2f, rowHeight * 0.62f);
+        using var cell = new SKPaint { Color = Ink, TextSize = cellSize, IsAntialias = true };
+        using var head = new SKPaint
+        { Color = Ink, TextSize = Math.Min(5.8f, rowHeight * 0.7f), IsAntialias = true, FakeBoldText = true };
 
-        using var cell = new SKPaint { Color = Ink, TextSize = 4.6f, IsAntialias = true };
-        using var label = new SKPaint
-        { Color = Ink, TextSize = 5f, IsAntialias = true, FakeBoldText = true };
+        float ColumnMid(int c) => r.Right - c * colWidth - colWidth / 2f;   // c=0 → L/N
+        float Baseline(int row) => r.Top + row * rowHeight + rowHeight / 2f + cellSize * 0.36f;
 
-        canvas.DrawRect(new SKRect(area.Left + pad, tableTop, right, tableTop + rowHeight), fill);
+        // خطوط جدول
+        for (int c = 1; c < columns; c++)
+            canvas.DrawLine(r.Right - c * colWidth, r.Top, r.Right - c * colWidth, r.Bottom, hair);
+        for (int row = 1; row <= rows.Count; row++)
+            canvas.DrawLine(r.Left, r.Top + row * rowHeight, r.Right, r.Top + row * rowHeight, hair);
 
-        // ردیف سرستون: L/N و طول‌ها
-        float y = tableTop + rowHeight - 2f;
-        text.Draw(canvas, "L/N", right, y, label, TextAnchor.Right, labelWidth - 2f);
+        // سرستون
+        Centered(canvas, "L/N", ColumnMid(0), Baseline(0), head);
+        for (int s = 0; s < sizes.Count; s++)
+            Centered(canvas, sizes[s].Key, ColumnMid(s + 1), Baseline(0), head);
+
         for (int i = 0; i < rows.Count; i++)
         {
-            float cx = dataRight - i * colWidth - colWidth / 2f;
-            text.DrawPlain(canvas, Trim(rows[i].LengthM),
-                           cx - text.Measure(Trim(rows[i].LengthM), label) / 2f, y, label);
+            float y = Baseline(i + 1);
+            Centered(canvas, Trim(rows[i].LengthM), ColumnMid(0), y, head);
+
+            for (int s = 0; s < sizes.Count; s++)
+                if (rows[i].Capacity.TryGetValue(sizes[s].Key, out double capacity))
+                    Centered(canvas, Trim(capacity), ColumnMid(s + 1), y, cell);
         }
-
-        // ردیف هر سایز
-        for (int s = 0; s < sizes.Count; s++)
-        {
-            float top = tableTop + (s + 1) * rowHeight;
-            y = top + rowHeight - 2f;
-
-            canvas.DrawLine(area.Left + pad, top, right, top, hair);
-
-            // نام سایز لاتین است و نباید از شکل‌دهی فارسی رد شود.
-            string key = sizes[s].Key;
-            text.DrawPlain(canvas, key, right - text.Measure(key, label), y, label);
-
-            for (int i = 0; i < rows.Count; i++)
-            {
-                if (!rows[i].Capacity.TryGetValue(key, out double capacity)) continue;
-
-                string value = Trim(capacity);
-                float cx = dataRight - i * colWidth - colWidth / 2f;
-                text.DrawPlain(canvas, value, cx - text.Measure(value, cell) / 2f, y, cell);
-            }
-        }
-
-        // خط جداکننده‌ی ستون برچسب از داده
-        canvas.DrawLine(dataRight, tableTop, dataRight, tableBottom, hair);
     }
+
+    /// <summary>
+    /// تعهد اجناس شرکت مجری و جای مهر و امضاء — زیر جدول، مثل برگه‌ی نمونه.
+    /// </summary>
+    private void DrawUndertaking(SKCanvas canvas, SKRect r, SKPaint border)
+    {
+        canvas.DrawLine(r.Left, r.Top, r.Right, r.Top, border);
+
+        const float pad = 4f;
+        using var body = new SKPaint { Color = Ink, TextSize = 5.6f, IsAntialias = true, FakeBoldText = true };
+        using var label = new SKPaint { Color = Muted, TextSize = 5.4f, IsAntialias = true };
+
+        // اندازه‌ی قلم از پیش قفل نمی‌شود؛ بزرگ‌ترین اندازه‌ای که کامل جا شود.
+        float available = r.Height - 12f;
+        foreach (var size in new[] { 5.6f, 5.2f, 4.8f, 4.4f })
+        {
+            body.TextSize = size;
+            if (text.Wrap(SiteNotes.MaterialsUndertaking, body, r.Width - pad * 2).Count * size * 1.3f <= available)
+                break;
+        }
+
+        text.DrawWrapped(canvas, SiteNotes.MaterialsUndertaking, r.Right - pad, r.Top + body.TextSize + 3f,
+                         r.Width - pad * 2, body.TextSize * 1.3f, body);
+        text.Draw(canvas, "مهر و امضاء", r.Left + pad, r.Bottom - 3f, label, TextAnchor.Left);
+    }
+
+    /// <summary>عدد یا سایز لاتین، وسط‌چین — بی‌شکل‌دهی فارسی.</summary>
+    private void Centered(SKCanvas canvas, string value, float x, float y, SKPaint paint) =>
+        text.DrawPlain(canvas, value, x - text.Measure(value, paint) / 2f, y, paint);
 
     /// <summary>عدد بدون صفر اضافی — جدول باید فشرده و خوانا بماند.</summary>
     private static string Trim(double value) =>

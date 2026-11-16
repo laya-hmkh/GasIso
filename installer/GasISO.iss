@@ -8,7 +8,9 @@
 ; ============================================================
 
 #define AppName        "GasISO"
-#define AppNameFa      "GasISO — نقشه‌کشی ایزومتریک گاز"
+#define AppTitle       "GasISO — Gas Isometric Drafting"
+; نام‌های فارسیِ نصب‌های پیشین — میان‌برهایشان هنگام به‌روزرسانی پاک می‌شوند.
+#define OldNameFa      "GasISO — نقشه‌کشی ایزومتریک گاز"
 #define AppVersion     "2.0.0"
 #define AppPublisher   "GasISO"
 #define AppExe         "GasISO.exe"
@@ -16,15 +18,15 @@
 
 [Setup]
 AppId={{9C2F5A31-7B4E-4A66-9E2D-1F8B3C6D5A07}
-AppName={#AppNameFa}
+AppName={#AppTitle}
 AppVersion={#AppVersion}
-AppVerName={#AppNameFa} {#AppVersion}
+AppVerName={#AppTitle} {#AppVersion}
 AppPublisher={#AppPublisher}
 VersionInfoVersion={#AppVersion}
 
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
-UninstallDisplayName={#AppNameFa}
+UninstallDisplayName={#AppTitle}
 UninstallDisplayIcon={app}\{#AppExe}
 
 ; خروجی نصب‌کننده
@@ -52,10 +54,10 @@ ShowLanguageDialog=no
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "ایجاد میان‌بر روی میزکار"; \
-    GroupDescription: "میان‌برها:"
-Name: "associate";   Description: "باز کردن فایل‌های .giso با GasISO"; \
-    GroupDescription: "پیوند فایل:"
+Name: "desktopicon"; Description: "Create a desktop shortcut"; \
+    GroupDescription: "Shortcuts:"
+Name: "associate";   Description: "Open .giso files with GasISO"; \
+    GroupDescription: "File association:"
 
 [Files]
 ; کل خروجی publish، شامل زمان اجرای دات‌نت، داده‌های مرجع و قلم‌ها
@@ -63,9 +65,15 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; \
     Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#AppNameFa}";      Filename: "{app}\{#AppExe}"
-Name: "{group}\حذف {#AppName}";    Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppNameFa}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{group}\{#AppName}";           Filename: "{app}\{#AppExe}"
+Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}";     Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[InstallDelete]
+; میان‌برهای فارسیِ نصب‌های پیشین (۱.۵.۰ و نسخه‌های آزمایشی ۲.۰.۰) — وگرنه کنار تازه‌ها می‌مانند.
+Type: files; Name: "{group}\{#OldNameFa}.lnk"
+Type: files; Name: "{group}\حذف {#AppName}.lnk"
+Type: files; Name: "{autodesktop}\{#OldNameFa}.lnk"
 
 [Registry]
 ; پیوند پسوند .giso — تا دوبار کلیک روی نقشه، برنامه را باز کند
@@ -73,7 +81,7 @@ Root: HKA; Subkey: "Software\Classes\.giso"; ValueType: string; \
     ValueName: ""; ValueData: "GasISO.Drawing"; \
     Flags: uninsdeletevalue; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\GasISO.Drawing"; ValueType: string; \
-    ValueName: ""; ValueData: "نقشه‌ی ایزومتریک گاز"; \
+    ValueName: ""; ValueData: "GasISO Drawing"; \
     Flags: uninsdeletekey; Tasks: associate
 Root: HKA; Subkey: "Software\Classes\GasISO.Drawing\DefaultIcon"; ValueType: string; \
     ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: associate
@@ -81,7 +89,7 @@ Root: HKA; Subkey: "Software\Classes\GasISO.Drawing\shell\open\command"; ValueTy
     ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: associate
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "اجرای {#AppName}"; \
+Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; \
     Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]

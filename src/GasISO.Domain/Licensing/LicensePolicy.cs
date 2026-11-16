@@ -162,7 +162,7 @@ public static class LicensePolicy
             if (!status.CanRegister)
                 return new(ExportVerdict.Blocked, Describe(status.State));
             if (status.License is { CanDraw: false } noCompany)
-                return new(ExportVerdict.Blocked, NoCompanyRole(noCompany));
+                return new(ExportVerdict.Blocked, NoDrawRole(noCompany));
             return new(ExportVerdict.RequiresRegistration);
         }
 
@@ -173,7 +173,7 @@ public static class LicensePolicy
         if (change is { ExceedsLimit: true })
         {
             if (status.License is { CanDraw: false } noCompany)
-                return new(ExportVerdict.Blocked, NoCompanyRole(noCompany), change);
+                return new(ExportVerdict.Blocked, NoDrawRole(noCompany), change);
 
             if (!status.CanRegister)
                 return new(ExportVerdict.Blocked,
@@ -199,12 +199,13 @@ public static class LicensePolicy
     /// </remarks>
     public static IReadOnlyList<string> RegistrationProblems(
         License license, string? drawingNumber, string? ownerAddress,
-        EmbeddedImage? companyStamp, GasNetwork network)
+        EmbeddedImage? companyStamp, GasNetwork network,
+        EmbeddedImage? inspectorStamp = null, string? inspectorDetails = null)
     {
         var problems = new List<string>();
 
         if (!license.CanDraw)
-            problems.Add(NoCompanyRole(license));
+            problems.Add(NoDrawRole(license));
 
         if (string.IsNullOrWhiteSpace(drawingNumber))
             problems.Add("شماره‌ی نقشه (از نظام مهندسی) وارد نشده است.");
@@ -212,11 +213,9 @@ public static class LicensePolicy
         if (string.IsNullOrWhiteSpace(ownerAddress))
             problems.Add("آدرس ملک وارد نشده است.");
 
-        var company = StampHash.Of(companyStamp);
-        if (company is null)
-            problems.Add("مهر و امضای شرکت مجری بارگذاری نشده است.");
-        else if (license.CanDraw && !license.AllowsStamp(company, StampKind.Company))
-            problems.Add("این مهر شرکت در لایسنس شما ثبت نشده است.");
+        // نبودِ مهر جلوی ثبت را نمی‌گیرد (تصمیم کارفرما، ۱۴۰۵/۰۸/۱۵): نقشه بی‌آن مهر
+        // ثبت می‌شود و مهر بعداً با «زدن مهر…» اضافه می‌شود. فقط گفته می‌شود —
+        // RegistrationNotes.
 
         if (network.Pipes.Count == 0)
             problems.Add("نقشه هیچ لوله‌ای ندارد.");
@@ -224,13 +223,47 @@ public static class LicensePolicy
         return problems;
     }
 
+    /// <summary>
+    /// مهری که هنگام ثبت زده می‌شود — مهر طراح، اگر بارگذاری شده و در لایسنس هست.
+    /// </summary>
+    /// <returns>نوع و تصویر مهر، یا <c>null</c> اگر نقشه بی‌مهر طراح ثبت می‌شود.</returns>
+    public static (StampKind Kind, EmbeddedImage Image)? DesignerStamp(
+        License license, EmbeddedImage? companyStamp, EmbeddedImage? inspectorStamp)
+    {
+        var (kind, image) = license.DesignerKind == StampKind.Company
+            ? (StampKind.Company, companyStamp)
+            : (StampKind.Inspector, inspectorStamp);
+        return image is not null && license.AllowsStamp(StampHash.Of(image), kind)
+            ? (kind, image)
+            : null;
+    }
+
+    /// <summary>
+    /// گفتنی‌های ثبت که جلوی کار را نمی‌گیرند: مهر طراحی که نیست یا در لایسنس نیست.
+    /// </summary>
+    public static IReadOnlyList<string> RegistrationNotes(
+        License license, EmbeddedImage? companyStamp, EmbeddedImage? inspectorStamp)
+    {
+        if (!license.CanDraw || DesignerStamp(license, companyStamp, inspectorStamp) is not null)
+            return [];
+
+        var kind = license.DesignerKind;
+        var image = kind == StampKind.Company ? companyStamp : inspectorStamp;
+        string name = StampRoles.Name(kind);
+        string why = image is null || image.IsEmpty
+            ? $"مهر {name} بارگذاری نشده است"
+            : $"این مهر {name} در لایسنس شما ثبت نشده است";
+        return [$"{why}؛ نقشه بدون مهر {name} ثبت می‌شود. بعداً می‌توانید آن را با «مشخصات ‹ زدن مهر…» " +
+                "بزنید (بدون توکن تازه) — مهری که در لایسنس نیست با درخواست تمدید اضافه می‌شود."];
+    }
+
     public const string UnverifiedReason =
         "گواهی ثبت یا یکی از مهرهای این نقشه تأیید نمی‌شود — فایل پس از ثبت " +
         "دستکاری شده است. فقط‌خواندنی باز شده است.";
 
-    /// <summary>پیام لایسنسی که نقش شرکت ندارد و نقشه می‌خواهد بکشد یا ثبت کند.</summary>
-    public static string NoCompanyRole(License license) =>
-        $"لایسنس شما نقش «شرکت» ندارد (نقش‌ها: {StampRoles.Describe(license.Roles)}). " +
-        "کشیدن و ثبت نقشه فقط با نقش شرکت است؛ شما نقشه‌ای را که برایتان فرستاده‌اند " +
+    /// <summary>پیام لایسنسی که نقش طراح (شرکت یا بازرس) ندارد و نقشه می‌خواهد بکشد یا ثبت کند.</summary>
+    public static string NoDrawRole(License license) =>
+        $"لایسنس شما نقش «شرکت» یا «بازرس» ندارد (نقش‌ها: {StampRoles.Describe(license.Roles)}). " +
+        "کشیدن و ثبت نقشه با نقش شرکت یا بازرس است؛ شما نقشه‌ای را که برایتان فرستاده‌اند " +
         "باز می‌کنید و مهر خودتان را می‌زنید.";
 }

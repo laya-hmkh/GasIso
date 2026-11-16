@@ -24,6 +24,7 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0" Text="شماره نقشه" Foreground="#555" Margin="0,4" />
@@ -36,20 +37,27 @@
         <TextBlock Grid.Row="1" Text="آدرس ملک" Foreground="#555" Margin="0,4" />
         <TextBlock Grid.Row="1" Grid.Column="1" x:Name="AddressText" TextWrapping="Wrap" Margin="0,4" />
 
-        <TextBlock Grid.Row="2" Text="شرکت مجری" Foreground="#555" Margin="0,4" />
-        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="CompanyText" TextWrapping="Wrap" Margin="0,4" />
+        <!-- کسی که برای چند شرکت یا چند بازرس نقشه می‌کشد، مهر این نقشه را اینجا
+             برمی‌گزیند (کارفرما، ۱۴۰۵/۰۸/۱۶). با یک مهر پنهان است. -->
+        <TextBlock Grid.Row="2" x:Name="ChoiceCaption" Text="مهر این نقشه" Foreground="#555" Margin="0,4"
+                   VerticalAlignment="Center" Visibility="Collapsed" />
+        <ComboBox Grid.Row="2" Grid.Column="1" x:Name="ChoiceBox" Margin="0,4" Padding="4"
+                  Visibility="Collapsed" SelectionChanged="OnChoiceChanged" />
 
-        <TextBlock Grid.Row="3" Text="موقعیت" Foreground="#555" Margin="0,4" />
-        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="LocationText" Margin="0,4"
+        <TextBlock Grid.Row="3" Text="شرکت مجری" Foreground="#555" Margin="0,4" />
+        <TextBlock Grid.Row="3" Grid.Column="1" x:Name="CompanyText" TextWrapping="Wrap" Margin="0,4" />
+
+        <TextBlock Grid.Row="4" Text="موقعیت" Foreground="#555" Margin="0,4" />
+        <TextBlock Grid.Row="4" Grid.Column="1" x:Name="LocationText" Margin="0,4"
                    FlowDirection="LeftToRight" HorizontalAlignment="Left" />
 
-        <TextBlock Grid.Row="4" Text="مهر و کروکی" Foreground="#555" Margin="0,4" VerticalAlignment="Top" />
-        <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
+        <TextBlock Grid.Row="5" Text="مهر و کروکی" Foreground="#555" Margin="0,4" VerticalAlignment="Top" />
+        <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
           <StackPanel Margin="0,0,0,0">
             <Border BorderBrush="#CCC" BorderThickness="1" Width="96" Height="72" Background="White">
               <Image x:Name="CompanyStampImage" Stretch="Uniform" Margin="2" />
             </Border>
-            <TextBlock Text="مهر شرکت" HorizontalAlignment="Center" Foreground="#777" FontSize="11" />
+            <TextBlock x:Name="CompanyStampCaption" Text="مهر شرکت" HorizontalAlignment="Center" Foreground="#777" FontSize="11" />
           </StackPanel>
           <StackPanel Margin="12,0,0,0">
             <Border BorderBrush="#CCC" BorderThickness="1" Width="96" Height="72" Background="White">
@@ -62,7 +70,12 @@
       </Grid>
     </Border>
 
+    <!-- تذکر بی‌مهری: جلوی ثبت را نمی‌گیرد (تصمیم کارفرما، ۱۴۰۵/۰۸/۱۵). -->
+    <TextBlock x:Name="NotesText" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="#7A5B00"
+               Background="#FFF8E1" Padding="8,6" Visibility="Collapsed" />
+
     <TextBlock TextWrapping="Wrap" Margin="0,14,0,4" Foreground="#9A4A00"
+               x:Name="FreezeNote"
                Text="پس از ثبت، شماره‌ی نقشه، آدرس ملک، موقعیت، کروکی و مهر شرکت به هیچ وجه قابل تغییر نیستند. اگر یکی اشتباه باشد، تنها راه، ثبت دوباره به‌عنوان نقشه‌ی تازه است — یعنی یک توکن دیگر. مهر اتحادیه و بازرس را هر کدام پس از ثبت با لایسنس خودشان می‌زنند." />
 
     <TextBlock Text="برای تأیید، شماره‌ی نقشه را دوباره بنویسید:" Margin="0,8,0,4" />

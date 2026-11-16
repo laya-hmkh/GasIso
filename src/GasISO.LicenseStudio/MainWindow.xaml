@@ -1,7 +1,7 @@
 <Window x:Class="GasISO.LicenseStudio.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="صدور لایسنس GasISO"
+        Title="GasISO License Issuer"
         Width="760" Height="860" MinWidth="680" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
@@ -54,9 +54,9 @@
               <TextBlock Grid.Row="3" Grid.Column="1" x:Name="KindText" Margin="0,3" TextWrapping="Wrap" />
               <TextBlock Grid.Row="4" Text="انتقال" Foreground="#555" Margin="0,3" VerticalAlignment="Center" />
               <DockPanel Grid.Row="4" Grid.Column="1" Margin="0,3">
-                <CheckBox DockPanel.Dock="Right" x:Name="TransferBox" VerticalAlignment="Center" Margin="0,0,0,0"
+                <CheckBox DockPanel.Dock="Right" x:Name="TransferBox" VerticalAlignment="Center" Margin="12,0,0,0"
                           Content="از رایانه‌ی قبلیِ مشتری:" Click="OnTransferChanged" />
-                <ComboBox x:Name="TransferCustomer" Margin="8,0,0,0" IsEnabled="False"
+                <ComboBox x:Name="TransferCustomer" Margin="0" IsEnabled="False"
                           SelectionChanged="OnTransferCustomerChanged" />
               </DockPanel>
               <TextBlock Grid.Row="5" Grid.Column="1" x:Name="LastText" Style="{StaticResource Muted}" Margin="0,3" />
@@ -79,7 +79,7 @@
                 <CheckBox x:Name="RoleCompany" Content="شرکت" Checked="OnSpecChanged" Unchecked="OnSpecChanged" FontWeight="Bold" />
               </StackPanel>
               <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,6"
-                         Text="هر نقش اجازه‌ی بارگذاری و زدن همان مهر را می‌دهد؛ «شرکت» به‌علاوه اجازه‌ی کشیدن و ثبت نقشه. مهرهای نقشِ برداشته‌شده در لایسنس نمی‌آیند." />
+                         Text="هر نقش اجازه‌ی بارگذاری و زدن همان مهر را می‌دهد؛ «شرکت» و «بازرس» به‌علاوه اجازه‌ی کشیدن و ثبت نقشه (اتحادیه فقط مهر می‌زند). مهرهای نقشِ برداشته‌شده در لایسنس نمی‌آیند." />
               <Border BorderBrush="#D0D7DE" BorderThickness="1" CornerRadius="3" Padding="8" MaxHeight="190">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                   <StackPanel x:Name="StampsPanel" />

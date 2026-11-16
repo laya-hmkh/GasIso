@@ -69,8 +69,12 @@ public readonly record struct NoteLine(string Text, NoteBlank Blank = NoteBlank.
 /// <remarks>
 /// واژه‌ها <b>عیناً</b> از همان فایل آمده‌اند و عمداً اصلاح نشده‌اند — این متن
 /// روی سندی می‌رود که به شرکت گاز تحویل می‌شود و بازنویسی‌اش تصمیم کاربر است
-/// نه برنامه. (بند ۴ در فایل اصلی «متر مربع» نوشته در حالی که متراژ لوله طول
-/// است نه مساحت؛ دست‌نخورده مانده.)
+/// نه برنامه.
+/// <para>
+/// <b>از ۱۴۰۵/۰۸/۲۵ مرجع برگه‌ی نمونه‌ی کارفرماست</b> (<c>new-appeariance</c>): بند
+/// «ساختمان … طبقه … واحد است» برگشت (۳)، بقیه یکی جلو رفتند، و متراژ کل «متر»
+/// است نه «متر مربع» — همان واژه‌ی نمونه.
+/// </para>
 /// <para>
 /// دو جای متن در فایل اصلی علامت انتخاب داشت (<c>x</c> و <c>¨</c> که در
 /// Wingdings مربع است). روی برگه، مربع‌ها برداری کشیده می‌شوند چون قلم برنامه
@@ -87,11 +91,7 @@ public static class SiteNotes
 {
     public const string Title = "توضیحات";
 
-    /// <summary>بندهای پیش از گزینه‌ی علمک.</summary>
-    /// <remarks>
-    /// بند «ساختمان … طبقه … واحد است» عمداً اینجا نیست: تعداد طبقات و واحد در
-    /// ستون «مشخصات پروژه» درج می‌شوند و تکرارشان دو جای قابل تناقض می‌ساخت.
-    /// </remarks>
+    /// <summary>بندهای پیش از بند ساختمان (۳) و گزینه‌ی علمک (۴).</summary>
     public static readonly NoteLine[] Before =
     [
         new("۱- لوله کشی در محدوده گازرسانی است."),
@@ -104,7 +104,7 @@ public static class SiteNotes
     /// <c>ProjectMetadata.ServiceLineInstalled</c> ذخیره می‌شود؛ <c>null</c>
     /// یعنی هنوز تعیین نشده و هر دو مربع خالی چاپ می‌شوند تا روی کاغذ تیک بخورند.
     /// </remarks>
-    public const string ServiceLineLead = "۳- علمک شرکت ملی گاز";
+    public const string ServiceLineLead = "۴- علمک شرکت ملی گاز";
     public static readonly string[] ServiceLineOptions = ["نصب گردیده", "نگردیده"];
 
     /// <summary>
@@ -126,14 +126,28 @@ public static class SiteNotes
     /// <summary>بندهای پس از گزینه‌ی علمک.</summary>
     public static readonly NoteLine[] After =
     [
-        new("۴- متراژ کل لوله کشی {0} متر مربع می باشد.", NoteBlank.TotalLengthM),
+        new("۵- متراژ کل لوله کشی {0} متر می باشد.", NoteBlank.TotalLengthM),
 
         // «اینجانب مجری پروژه فوق» ثابت است و جای خالی ندارد؛ تعهد بر عهده‌ی
         // مجری است و نامش از فرم مشخصات مجری می‌آید، نه دست‌نویس.
-        new("۵- اینجانب مجری پروژه فوق تعهد می نمایم سیستم لوله کشی به مدت ۴۸ " +
+        new("۶- اینجانب مجری پروژه فوق تعهد می نمایم سیستم لوله کشی به مدت ۴۸ " +
             "ساعت تحت فشار ۳۰ پوند قرار گرفته و کلیه انشعابات دارای دودکش " +
             "مستقل و استاندارد می باشد.")
     ];
+
+    /// <summary>
+    /// بند ۳ — «ساختمان … طبقه … واحد است.» با دو جای خالی.
+    /// </summary>
+    /// <remarks>
+    /// تنها بندی است که دو جای خالی دارد، پس <see cref="NoteLine"/> (یک جای خالی)
+    /// نیست و جدا ساخته می‌شود؛ مقدار ناشناخته همان <see cref="EmptyBlank"/> می‌شود.
+    /// </remarks>
+    public static string BuildingLine(ProjectMetadata metadata)
+    {
+        string floors = Fill(new NoteLine("{0}", NoteBlank.FloorCount), new DrawingSummary(), metadata);
+        string units = Fill(new NoteLine("{0}", NoteBlank.UnitCount), new DrawingSummary(), metadata);
+        return $"۳- ساختمان{floors}طبقه{units}واحد است.";
+    }
 
     /// <summary>تعهدنامه‌ی اجناس — در فایل اصلی زیر جدول ظرفیت نشسته بود.</summary>
     public const string MaterialsUndertaking =

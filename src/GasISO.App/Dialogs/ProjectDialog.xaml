@@ -33,7 +33,7 @@
       <TextBlock x:Name="LockBannerText" TextWrapping="Wrap" />
     </Border>
 
-    <TabControl>
+    <TabControl x:Name="Tabs">
 
       <!-- ======== پروژه ======== -->
       <TabItem Header="پروژه">
@@ -121,16 +121,16 @@
           <TextBlock Grid.Row="1" Text="شماره فیش بانکی" />
           <TextBox   Grid.Row="1" Grid.Column="1" x:Name="ReceiptBox" />
 
-          <TextBlock Grid.Row="2" Text="تاریخ تأیید نقشه" />
+          <TextBlock Grid.Row="2" x:Name="ApprovalDateLabel" Text="تاریخ تأیید نقشه" />
           <TextBox   Grid.Row="2" Grid.Column="1" x:Name="ApprovalDateBox" />
 
-          <TextBlock Grid.Row="3" Text="نام تأییدکننده" />
+          <TextBlock Grid.Row="3" x:Name="ApproverLabel" Text="نام تأییدکننده" />
           <TextBox   Grid.Row="3" Grid.Column="1" x:Name="ApproverBox" />
 
-          <TextBlock Grid.Row="4" Text="نام بازرس" />
+          <TextBlock Grid.Row="4" x:Name="InspectorLabel" Text="نام بازرس" />
           <TextBox   Grid.Row="4" Grid.Column="1" x:Name="InspectorBox" />
 
-          <TextBlock Grid.Row="5" Text="کد بازرس" />
+          <TextBlock Grid.Row="5" x:Name="InspectorCodeLabel" Text="کد بازرس" />
           <TextBox   Grid.Row="5" Grid.Column="1" x:Name="InspectorCodeBox" />
 
           <StackPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,10,0,0">
@@ -143,6 +143,17 @@
                      Foreground="#777" TextWrapping="Wrap"
                      Text="اگر مهر را بارگذاری نکنید، کادرش روی نقشه خالی چاپ می‌شود تا دستی مهر بخورد." />
         </Grid>
+      </TabItem>
+
+      <!-- ======== شرح اشکالات و تأییدیه (صفحه‌ی دوم برگه) ======== -->
+      <!-- چهار نوبت بازرسی؛ ردیف‌ها در کد ساخته می‌شوند (BuildInspectionRounds). -->
+      <TabItem x:Name="InspectionTab" Header="شرح اشکالات و تأییدیه">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="12,8,12,8">
+            <TextBlock x:Name="InspectionNote" TextWrapping="Wrap" Foreground="#2E74B5" Margin="0,0,0,6" />
+            <StackPanel x:Name="InspectionPanel" />
+          </StackPanel>
+        </ScrollViewer>
       </TabItem>
 
       <!-- ======== تصاویر ======== -->

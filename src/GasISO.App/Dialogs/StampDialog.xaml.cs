@@ -8,12 +8,14 @@ using GasISO.Domain.Model;
 namespace GasISO.App.Dialogs;
 
 /// <summary>
-/// زدن مهر بازرس یا اتحادیه روی نقشه‌ی ثبت‌شده (خودی یا دریافتی).
+/// زدن مهر روی نقشه‌ی ثبت‌شده (خودی یا دریافتی): بازرس، اتحادیه، یا مهر شرکت مجری
+/// روی نقشه‌ای که بازرس طراحی و ثبت کرده.
 /// </summary>
 /// <remarks>
 /// فقط انتخاب را برمی‌گرداند؛ پنجره‌ی اصلی <c>LicenseService.Endorse</c> را صدا
-/// می‌زند و فایل را ذخیره می‌کند. فهرست مهرها از «مهرهای من» است و هر مهری که
-/// در لایسنس نیست غیرفعال نشان داده می‌شود — تا کاربر ببیند چرا.
+/// می‌زند و فایل را ذخیره می‌کند. مهرهای بازرس و اتحادیه از «مهرهای من» و مهرهای
+/// شرکت از «مشخصات مجری» و دفترچه‌ی شرکت‌ها می‌آیند؛ هر مهری که در لایسنس نیست
+/// غیرفعال نشان داده می‌شود — تا کاربر ببیند چرا.
 /// </remarks>
 public partial class StampDialog : Window
 {
@@ -21,25 +23,30 @@ public partial class StampDialog : Window
     private readonly ProjectMetadata _meta;
     private readonly OwnStampBook _book;
     private readonly Action _saveBook;
+    private readonly ContractorInfo? _contractor;
+    private readonly ContractorDirectory? _directory;
 
     public StampKind Kind { get; private set; }
     public OwnStamp? Stamp { get; private set; }
     public string? InspectorName { get; private set; }
     public string? InspectorCode { get; private set; }
 
-    internal StampDialog(LicenseService license, ProjectMetadata meta, OwnStampBook book, Action saveBook)
+    internal StampDialog(LicenseService license, ProjectMetadata meta, OwnStampBook book, Action saveBook,
+                         ContractorInfo? contractor = null, ContractorDirectory? directory = null)
     {
         InitializeComponent();
         _license = license;
         _meta = meta;
         _book = book;
         _saveBook = saveBook;
+        _contractor = contractor;
+        _directory = directory;
 
         var reg = meta.Registration!;
         string owner = LicenseService.OwnerName(meta);
         Lead.Text = $"نقشه‌ی {Bidi.Ltr(reg.DrawingNumber)} — ثبت «{owner}» در {LicenseService.Jalali(reg.RegisteredAtUtc)}.\n" +
                     "مهرهای زده‌شده: " + string.Join("، ", reg.Endorsements.Select(e =>
-                        $"{StampRoles.Name(e.Kind)} ({e.CustomerName})"));
+                        $"{StampRoles.Name(e.Kind)} ({StampedFor(e, meta)})"));
 
         foreach (var kind in license.StampableKinds(meta))
             KindBox.Items.Add(new ComboBoxItem { Content = "مهر " + StampRoles.Name(kind), Tag = kind });
@@ -65,7 +72,7 @@ public partial class StampDialog : Window
         Kind = kind;
 
         var license = _license.Status.License;
-        foreach (var stamp in _book.Of(kind))
+        foreach (var stamp in CandidatesOf(kind))
         {
             bool allowed = license?.AllowsStamp(StampHash.Of(stamp.Image), kind) == true;
             StampBox.Items.Add(new ComboBoxItem
@@ -101,10 +108,49 @@ public partial class StampDialog : Window
             ? "مهری برای زدن نمانده است."
             : stamp is not null
                 ? ""
-                : _book.Of(Kind).Any()
+                : Kind == StampKind.Company && !CandidatesOf(Kind).Any()
+                    ? "هنوز مهر شرکت بارگذاری نکرده‌اید — «مهرهای من…» یا «مشخصات ‹ مشخصات مجری»."
+                : CandidatesOf(Kind).Any()
                     ? $"هیچ‌کدام از مهرهای {StampRoles.Name(Kind)} شما در لایسنس نیست. مهری را که در درخواست فرستاده‌اید بارگذاری کنید، یا لایسنس تازه بگیرید."
                     : $"هنوز مهر {StampRoles.Name(Kind)} بارگذاری نکرده‌اید — «مهرهای من…».";
         StampButton.IsEnabled = stamp is not null;
+    }
+
+    /// <summary>
+    /// مهرهای قابل انتخاب برای یک نوع از «مهرهای من»؛ شرکت از مشخصات مجری و دفترچه‌ی
+    /// شرکت‌ها هم (هر تصویر یک بار).
+    /// </summary>
+    private IEnumerable<OwnStamp> CandidatesOf(StampKind kind)
+    {
+        if (kind != StampKind.Company) return _book.Of(kind);
+
+        var companies = new List<ContractorInfo>();
+        if (_contractor is not null) companies.Add(_contractor);
+        if (_directory is not null) companies.AddRange(_directory.Companies);
+        return companies
+            .Where(c => !c.Stamp.IsEmpty)
+            .Select(c => new OwnStamp
+            {
+                Kind = StampKind.Company,
+                Label = c.CompanyName ?? c.CompanyCode ?? "شرکت",
+                Image = c.Stamp
+            })
+            .Concat(_book.Of(StampKind.Company))
+            .DistinctBy(s => StampHash.Of(s.Image))
+            .ToList();
+    }
+
+    /// <summary>
+    /// مهر شرکت به نام شرکتِ روی برگه؛ اگر کس دیگری با لایسنس خودش زده (یک نفر برای چند
+    /// شرکت، ۱۴۰۵/۰۸/۱۶)، نام دارنده‌ی لایسنس هم کنارش — وگرنه «شرکت (شرکت الف)» برای
+    /// مهرِ «شرکت ب» گمراه‌کننده بود.
+    /// </summary>
+    private static string StampedFor(StampEndorsement e, ProjectMetadata meta)
+    {
+        string? sheet = meta.Contractor?.CompanyName?.Trim();
+        return e.Kind == StampKind.Company && !string.IsNullOrEmpty(sheet) && sheet != e.CustomerName
+            ? $"{sheet}، با لایسنس {e.CustomerName}"
+            : e.CustomerName;
     }
 
     private void OnMyStamps(object sender, RoutedEventArgs e)
@@ -121,12 +167,7 @@ public partial class StampDialog : Window
 
         string? name = string.IsNullOrWhiteSpace(InspectorNameBox.Text) ? null : InspectorNameBox.Text.Trim();
         string? code = string.IsNullOrWhiteSpace(InspectorCodeBox.Text) ? null : InspectorCodeBox.Text.Trim();
-        if (Kind == StampKind.Inspector && name is null)
-        {
-            Problem.Text = "نام بازرس را بنویسید — کنار مهر روی برگه چاپ می‌شود و پس از زدن مهر قفل است.";
-            InspectorNameBox.Focus();
-            return;
-        }
+        // نام بازرس اختیاری است (۱۴۰۵/۰۸/۱۵).
 
         Stamp = stamp;
         InspectorName = Kind == StampKind.Inspector ? name : null;

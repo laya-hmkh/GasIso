@@ -7,16 +7,22 @@ using GasISO.Domain.Model;
 namespace GasISO.App.Dialogs;
 
 /// <summary>
-/// «مهرهای من» — مهر بازرس و اتحادیه‌ی این رایانه.
+/// «مهرهای من» — مهر شرکت، بازرس و اتحادیه‌ی این رایانه.
 /// </summary>
 /// <remarks>
 /// روی نسخه‌ی کاری ویرایش می‌شود و فقط با «ذخیره» روی دفترچه می‌نشیند — همان
-/// قاعده‌ی دیالوگ‌های مشخصات. بارگذاری هر نوع فقط وقتی مجاز است که لایسنسی نصب
-/// نشده (برای ساخت درخواست) یا لایسنس نقش آن را دارد.
+/// قاعده‌ی دیالوگ‌های مشخصات. بارگذاری هر نوع همیشه آزاد است — مهر نقشی که لایسنس
+/// فعلی ندارد با درخواست تمدید فرستاده می‌شود (وگرنه هیچ مشتری‌ای نمی‌توانست نقش
+/// تازه بخواهد). <i>زدن</i> مهر فقط با نقش و مهرِ ثبت‌شده در لایسنس است.
+/// <para>
+/// مهر شرکت هم اینجا می‌آید (درخواست کارفرما، ۱۴۰۵/۰۸/۱۵) — کنار مهر «مشخصات مجری»
+/// که برای سازگاری با فایل‌ها و دفترچه‌ی شرکت‌های قبلی می‌ماند. ثبت هر کدام را که در
+/// لایسنس است برمی‌دارد، اول مهر مشخصات مجری.
+/// </para>
 /// </remarks>
 public partial class MyStampsDialog : Window
 {
-    private static readonly StampKind[] Kinds = [StampKind.Inspector, StampKind.Union];
+    private static readonly StampKind[] Kinds = [StampKind.Company, StampKind.Inspector, StampKind.Union];
 
     private readonly OwnStampBook _book;
     private readonly LicenseService _license;
@@ -31,14 +37,7 @@ public partial class MyStampsDialog : Window
         _work = book.Stamps.Select(Copy).ToList();
 
         foreach (var kind in Kinds)
-            KindBox.Items.Add(new ComboBoxItem
-            {
-                Content = StampRoles.Name(kind),
-                Tag = kind,
-                IsEnabled = license.MayUpload(kind)
-            });
-
-        AddButton.IsEnabled = Kinds.Any(license.MayUpload);
+            KindBox.Items.Add(new ComboBoxItem { Content = StampRoles.Name(kind), Tag = kind });
         RefreshList(_work.FirstOrDefault());
     }
 
@@ -83,7 +82,7 @@ public partial class MyStampsDialog : Window
         try
         {
             KindBox.SelectedItem = KindBox.Items.Cast<ComboBoxItem>()
-                .FirstOrDefault(i => stamp is not null && (StampKind)i.Tag == stamp.Kind);
+                .FirstOrDefault(i => stamp is not null && i.Tag is StampKind k && k == stamp.Kind);
             LabelBox.Text = stamp?.Label ?? "";
             InspectorNameBox.Text = stamp?.InspectorName ?? "";
             InspectorCodeBox.Text = stamp?.InspectorCode ?? "";
@@ -102,19 +101,23 @@ public partial class MyStampsDialog : Window
         }
 
         var picker = new ImagePicker("تصویر مهر", stamp.Image);
-        bool allowed = _license.MayUpload(stamp.Kind);
-        if (!allowed)
-            picker.Lock($"لایسنس شما نقش «{StampRoles.Name(stamp.Kind)}» ندارد.");
+        bool hasRole = _license.LicenseHasRoleOf(stamp.Kind);
         picker.Changed += (_, _) => Preview.Source = Thumbnails.Of(stamp.Image, 300);
         ImageSlot.Children.Add(picker);
         Preview.Source = Thumbnails.Of(stamp.Image, 300);
 
         bool inspector = stamp.Kind == StampKind.Inspector;
         InspectorFields.Visibility = inspector ? Visibility.Visible : Visibility.Collapsed;
-        LabelCaption.Text = inspector ? "نام نمایشی (اختیاری)" : "نام اتحادیه";
-        KindNote.Text = allowed
+        LabelCaption.Text = stamp.Kind switch
+        {
+            StampKind.Inspector => "نام نمایشی (اختیاری)",
+            StampKind.Company => "نام شرکت",
+            _ => "نام اتحادیه"
+        };
+        KindNote.Text = hasRole
             ? ""
-            : $"لایسنس نصب‌شده نقش «{StampRoles.Name(stamp.Kind)}» ندارد؛ این مهر را نمی‌توانید عوض کنید یا بزنید.";
+            : $"لایسنس فعلی نقش «{StampRoles.Name(stamp.Kind)}» ندارد: این مهر با درخواست بعدی (تمدید) فرستاده " +
+              "می‌شود و پس از گرفتن لایسنسِ دارای این نقش می‌توانید آن را بزنید.";
     }
 
     private void OnSelected(object sender, SelectionChangedEventArgs e)
@@ -122,10 +125,23 @@ public partial class MyStampsDialog : Window
         if (!_loading) ShowCurrent();
     }
 
+    /// <summary>
+    /// اتحادیه یکی است و یک مهر دارد؛ شرکت و بازرس هر چند تا — کسی که برای چند شرکت
+    /// یا چند بازرس مهر می‌زند (کارفرما، ۱۴۰۵/۰۸/۱۶).
+    /// </summary>
+    private bool HasOtherUnion(OwnStamp except) =>
+        _work.Any(s => !ReferenceEquals(s, except) && s.Kind == StampKind.Union);
+
     private void OnKindChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || Current is not { } stamp) return;
         if (KindBox.SelectedItem is not ComboBoxItem { Tag: StampKind kind }) return;
+        if (kind == StampKind.Union && HasOtherUnion(stamp))
+        {
+            Msg.Show("اتحادیه فقط یک مهر دارد و «مهر اتحادیه» از قبل در فهرست هست. برای عوض کردنش، همان را انتخاب و تصویر تازه بگذارید.", "مهرهای من", MessageBoxButton.OK, MessageBoxImage.Information);
+            ShowCurrent();   // نوع قبلی برمی‌گردد
+            return;
+        }
         stamp.Kind = kind;
         RefreshList(stamp);
     }
@@ -141,7 +157,10 @@ public partial class MyStampsDialog : Window
 
     private void OnAdd(object sender, RoutedEventArgs e)
     {
-        var kind = Kinds.First(_license.MayUpload);
+        // پیش‌فرض: نوعی که لایسنس نقشش را دارد؛ کاربر می‌تواند عوضش کند.
+        var kind = Kinds.FirstOrDefault(k => _license.LicenseHasRoleOf(k) &&
+                                             !(k == StampKind.Union && _work.Any(s => s.Kind == StampKind.Union)),
+                                        StampKind.Inspector);
         var stamp = new OwnStamp { Kind = kind };
         _work.Add(stamp);
         RefreshList(stamp);
@@ -166,15 +185,7 @@ public partial class MyStampsDialog : Window
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes)
             return;
 
-        if (_work.FirstOrDefault(s => s.Kind == StampKind.Inspector && !s.Image.IsEmpty &&
-                                      s.InspectorName is null) is { } nameless)
-        {
-            Msg.Show("نام بازرس را برای مهر بازرس بنویسید — کنار مهر روی برگه چاپ می‌شود.",
-                "مهرهای من", MessageBoxButton.OK, MessageBoxImage.Information);
-            RefreshList(nameless);
-            InspectorNameBox.Focus();
-            return;
-        }
+        // نام بازرس اختیاری است (۱۴۰۵/۰۸/۱۵): بی‌آن، کنار مهر فقط چیزی چاپ نمی‌شود.
 
         _book.Stamps = _work.Where(s => !s.Image.IsEmpty).ToList();
         DialogResult = true;
