@@ -12,8 +12,8 @@
   <!-- فراداده‌ای که در خصوصیات فایل ویندوز و در نصب‌کننده دیده می‌شود -->
   <PropertyGroup>
     <Product>GasISO</Product>
-    <AssemblyTitle>GasISO — نقشه‌کشی ایزومتریک گاز</AssemblyTitle>
-    <Description>نرم‌افزار ترسیم نقشه‌ی ایزومتریک لوله‌کشی گاز</Description>
+    <AssemblyTitle>GasISO — Gas Isometric Drafting</AssemblyTitle>
+    <Description>Gas piping isometric drawing software</Description>
     <Version>2.0.0</Version>
     <FileVersion>2.0.0.0</FileVersion>
     <AssemblyVersion>2.0.0.0</AssemblyVersion>

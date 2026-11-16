@@ -281,6 +281,21 @@ public sealed class ProjectMetadata
     /// <summary>فیلد ۲۵ — تصویر مهر و امضای بازرس.</summary>
     public EmbeddedImage InspectorStamp { get; set; } = new();
 
+    private List<InspectionRound> _inspections = InspectionRound.Normalize(null);
+
+    /// <summary>
+    /// صفحه‌ی دوم برگه — چهار نوبت «شرح اشکالات / تأییدیه» (۱۴۰۵/۰۸/۲۵).
+    /// </summary>
+    /// <remarks>
+    /// همیشه دقیقاً چهار ردیف دارد (<see cref="InspectionRound.Normalize"/>). کلید
+    /// تازه‌ای در <c>metadata</c> است، پس نقشه‌های قدیمی بی‌آن باز می‌شوند.
+    /// </remarks>
+    public List<InspectionRound> Inspections
+    {
+        get => _inspections;
+        set => _inspections = InspectionRound.Normalize(value);
+    }
+
     /// <summary>فیلد ۲۸ — شماره فیش بانکی.</summary>
     public string? BankReceiptNumber { get; set; }
 

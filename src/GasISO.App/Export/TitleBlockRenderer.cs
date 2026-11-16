@@ -1,553 +1,644 @@
 using GasISO.Domain.Model;
+using GasISO.Domain.Sizing;
 using SkiaSharp;
 
 namespace GasISO.App.Export;
 
 /// <summary>
-/// ترسیم کادر عنوان استاندارد نقشه‌ی گاز، به‌صورت کاملاً <b>برداری</b>.
+/// ترسیم بخش‌های متنی و جدولی برگه، به‌صورت کاملاً <b>برداری</b>: توضیحات، ستون
+/// تعهدات و کادر عنوان.
 /// </summary>
 /// <remarks>
-/// برداری بودن عمدی است: کادر باید در زوم و در چاپ A3 تیز بماند. اگر تصویر
-/// جدول اکسل گذاشته می‌شد، در چاپ پیکسلی و ناخوانا می‌شد.
-/// شماره‌ی فیلدها با <c>data/titleblock-fields.json</c> مطابقت دارد.
+/// <b>چیدمان و خانه‌ها از برگه‌ی نمونه‌ی کارفرماست</b> (<c>new-appeariance</c>،
+/// ۱۴۰۵/۰۸/۲۵) — خانه‌به‌خانه: «نوع اجناس بکار برده شده» با طول به تفکیک سایز و
+/// اتصالات جوشی/دنده‌ای، پوشش لوله و فشارسنج، شرح رنگ‌ها، مجری و مالک، L/U.S/T.S،
+/// جدول ده مصرف‌کننده با علائم اختصاری، و ستون‌های مهر و امضا.
+/// <para>
+/// افزوده‌های برنامه که در نمونه نیستند و به خواست کارفرما ماندند: مهر و امضای
+/// اتحادیه، نوع کنتور، کد و مدیرعامل و تلفن مجری، تلفن مالک و کد بازرس.
+/// </para>
+/// <para>
+/// خانه‌ای که برنامه داده‌اش را ندارد (پوشش لوله، فشارسنج، شماره پرونده، کد
+/// کامپیوتری، ترسیم نقشه از، نام جوشکار) <b>خالی</b> چاپ می‌شود تا دستی پر شود —
+/// عدد ساختگی روی سندی که مهر و امضا می‌شود بدتر از جای خالی است.
+/// </para>
+/// برداری بودن عمدی است: کادر باید در زوم و در چاپ A3 تیز بماند.
 /// </remarks>
 public sealed class TitleBlockRenderer(PersianText text)
 {
-    private readonly ImageBox _imageBox = new(text);
+    private static readonly SKColor Ink = new(0x11, 0x11, 0x11);
 
-    private static readonly SKColor Ink = new(0x1A, 0x1A, 0x1A);
-    private static readonly SKColor Line = new(0x44, 0x44, 0x44);
-    private static readonly SKColor Muted = new(0x66, 0x66, 0x66);
+    private readonly SKPaint _border = new()
+    { Color = SKColors.Black, StrokeWidth = 1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
+    private readonly SKPaint _grid = new()
+    { Color = new SKColor(0x33, 0x33, 0x33), StrokeWidth = 0.5f, Style = SKPaintStyle.Stroke, IsAntialias = true };
+    private readonly SKPaint _label = new()
+    { Color = Ink, TextSize = 5.6f, IsAntialias = true, FakeBoldText = true };
+    private readonly SKPaint _value = new() { Color = Ink, TextSize = 6.6f, IsAntialias = true };
+    private readonly SKPaint _small = new() { Color = Ink, TextSize = 5.6f, IsAntialias = true };
+    private readonly SKPaint _head = new()
+    { Color = Ink, TextSize = 7.4f, IsAntialias = true, FakeBoldText = true };
 
-    /// <summary>مهر مجری در ستون «مشخصات پروژه» کشیده می‌شود، پس باید نگه داشته شود.</summary>
-    private EmbeddedImage? _contractorStamp;
+    private const float Pad = 3f;
 
-    /// <summary>
-    /// مهر اتحادیه کنار مهر مالک در ستون «مشخصات مجری» کشیده می‌شود.
-    /// </summary>
-    /// <remarks>
-    /// مثل <see cref="_contractorStamp"/> نگه داشته می‌شود چون بلوکی که آن را
-    /// می‌کشد <c>ContractorInfo</c> را در دست ندارد — <c>DrawContractor</c>
-    /// امضای مالک را از <c>ProjectMetadata</c> می‌گیرد.
-    /// </remarks>
-    private EmbeddedImage? _unionStamp;
-
-    private SKPaint _border = null!;
-    private SKPaint _hair = null!;
-    private SKPaint _label = null!;
-    private SKPaint _value = null!;
-    private SKPaint _small = null!;
-    private SKPaint _head = null!;
-
-    /// <summary>ترسیم یک بلوک با برش به کادر خودش، تا هرگز روی بلوک همسایه نیفتد.</summary>
-    private static void InBlock(SKCanvas canvas, SKRect r, Action draw)
-    {
-        canvas.Save();
-        canvas.ClipRect(r);
-        draw();
-        canvas.Restore();
-    }
-
-    public void Render(SKCanvas canvas, SKRect area,
-                       DrawingSummary summary, ProjectMetadata meta, ContractorInfo contractor)
-    {
-        using var border = new SKPaint
-        { Color = Line, StrokeWidth = 1.1f, Style = SKPaintStyle.Stroke, IsAntialias = true };
-        using var hair = new SKPaint
-        { Color = Line, StrokeWidth = 0.5f, Style = SKPaintStyle.Stroke, IsAntialias = true };
-        using var label = new SKPaint { Color = Muted, TextSize = 6.2f, IsAntialias = true };
-        using var value = new SKPaint { Color = Ink, TextSize = 7.4f, IsAntialias = true };
-        using var small = new SKPaint { Color = Ink, TextSize = 6f, IsAntialias = true };
-        using var head = new SKPaint { Color = Ink, TextSize = 7f, IsAntialias = true, FakeBoldText = true };
-
-        _border = border; _hair = hair; _label = label;
-        _value = value; _small = small; _head = head;
-        _contractorStamp = contractor.Stamp;
-        // مهر اتحادیه از ۲٫۰ مال سند است — آن را خود اتحادیه روی نقشه‌ی ثبت‌شده می‌زند.
-        _unionStamp = meta.UnionStamp;
-
-        canvas.DrawRect(area, border);
-
-        // برگه راست‌به‌چپ خوانده می‌شود: مجری سمت راست، تأییدها سمت چپ.
-        //
-        // ستون مجری پهن‌ترین است چون افزون بر مشخصات مجری و مالک، متن ثابت
-        // تعهدات را هم در انتهای اطلاعات مالک در خود دارد. عرضش از دو جدول
-        // مصرف‌کننده و اجناس گرفته شده که جا داشتند.
-        float w = area.Width;
-        float xContractor = area.Right - w * 0.25f;
-        float xNotes = xContractor - w * 0.19f;
-        float xFigures = xNotes - w * 0.16f;
-        float xConsumers = xFigures - w * 0.15f;
-        float xMaterial = xConsumers - w * 0.14f;
-
-        var rContractor = new SKRect(xContractor, area.Top, area.Right, area.Bottom);
-        var rNotes = new SKRect(xNotes, area.Top, xContractor, area.Bottom);
-        var rFigures = new SKRect(xFigures, area.Top, xNotes, area.Bottom);
-        var rConsumers = new SKRect(xConsumers, area.Top, xFigures, area.Bottom);
-        var rMaterial = new SKRect(xMaterial, area.Top, xConsumers, area.Bottom);
-        var rApproval = new SKRect(area.Left, area.Top, xMaterial, area.Bottom);
-
-        InBlock(canvas, rContractor, () => DrawContractor(canvas, rContractor, contractor, meta));
-        InBlock(canvas, rNotes, () => DrawNotes(canvas, rNotes, summary, meta));
-        InBlock(canvas, rFigures, () => DrawFigures(canvas, rFigures, summary, meta));
-        InBlock(canvas, rConsumers, () => DrawConsumers(canvas, rConsumers, summary));
-        InBlock(canvas, rMaterial, () => DrawMaterial(canvas, rMaterial, summary, meta));
-        InBlock(canvas, rApproval, () => DrawApproval(canvas, rApproval, meta));
-    }
-
-    // ==================== بلوک‌ها ====================
-
-    /// <summary>فیلدهای ۵، ۱۰، ۱۲، ۱۳، ۱۴، ۲۱، ۲۷ — مشخصات مجری و مالک.</summary>
-    private void DrawContractor(SKCanvas canvas, SKRect r, ContractorInfo c, ProjectMetadata m)
-    {
-        canvas.DrawRect(r, _border);
-        float pad = 5f, y = r.Top + 11f, right = r.Right - pad;
-
-        text.Draw(canvas, "مشخصات مجری", right, y, _head);
-        y += 12f;
-
-        y = Field(canvas, right, y, r.Left + pad, "شرکت مجری", c.CompanyName);
-        y = Field(canvas, right, y, r.Left + pad, "مدیرعامل", c.CeoName);
-        y = Field(canvas, right, y, r.Left + pad, "کد شرکت", c.CompanyCode);
-        y = Field(canvas, right, y, r.Left + pad, "آدرس", c.Address);
-        y = Field(canvas, right, y, r.Left + pad, "تلفن", c.Phone);
-
-        y += 4f;
-        canvas.DrawLine(r.Left + pad, y, right, y, _hair);
-        y += 11f;
-
-        text.Draw(canvas, "مالک", right, y, _head);
-        y += 12f;
-        y = Field(canvas, right, y, r.Left + pad, "نام مالک", m.OwnerName);
-        y = Field(canvas, right, y, r.Left + pad, "آدرس ملک", m.OwnerAddress);
-        // قرینه‌ی «تلفن» شرکت مجری در بالای همین ستون: ناظر و شرکت گاز باید
-        // بتوانند با مالک هم تماس بگیرند، نه فقط با مجری.
-        y = Field(canvas, right, y, r.Left + pad, "شماره تماس", m.OwnerPhone);
-
-        // فیلد ۱۴ — تاریخ ترسیم شمسی از سیستم
-        var jalali = new System.Globalization.PersianCalendar();
-        var now = DateTime.Now;
-        string date = $"{jalali.GetYear(now)}/{jalali.GetMonth(now):00}/{jalali.GetDayOfMonth(now):00}";
-        y = Field(canvas, right, y + 2f, r.Left + pad, "تاریخ ترسیم", date);
-
-        // متن تعهدات اینجا نیست: به ستون «توضیحات» منتقل شده تا کنار بقیه‌ی
-        // متن‌های ثابت بنشیند و این ستون جا برای کادر امضا باز کند.
-        //
-        // فیلدهای ۶ و ۲۰ — امضا و اثر انگشت مالک، و کنارش تأییدیه‌ی اتحادیه.
-        //
-        // کادر واحدِ قبلی تمام پهنای ستون را می‌گرفت و برای یک مهر بیش از حد بزرگ
-        // بود؛ حالا به **دو نیمه‌ی مساوی** تقسیم می‌شود. تقسیم افقی است نه عمودی:
-        // این نوار پهن و کم‌ارتفاع است و نصف کردنِ ارتفاعش دو کادری می‌ساخت که
-        // هیچ مهری در آن‌ها جا نمی‌شد.
-        //
-        // مالک سمت راست است چون برگه راست‌به‌چپ خوانده می‌شود و در فرم رسمی هم
-        // اول از مالک نام برده شده.
-        float boxTop = y + 6f;
-        float boxBottom = r.Bottom - 6f;
-        float boxLeft = r.Left + pad;
-
-        const float gap = 5f;
-        float middle = (boxLeft + right) / 2f;
-
-        _imageBox.Draw(canvas,
-            new SKRect(middle + gap / 2f, boxTop, right, boxBottom),
-            m.OwnerSignature, "مهر، امضا و اثر انگشت مالک");
-
-        _imageBox.Draw(canvas,
-            new SKRect(boxLeft, boxTop, middle - gap / 2f, boxBottom),
-            _unionStamp, "مهر و امضای اتحادیه");
-    }
+    // ======================================================================
+    //  توضیحات — گوشه‌ی بالا-راست
+    // ======================================================================
 
     /// <summary>
-    /// ستون «توضیحات» — برگرفته از <c>Guide/یادداشت .xlsx</c>.
+    /// «** توضیحات **» با شش بند، و در پایین «نام جوشکار» و «امضاء مالک».
     /// </summary>
-    /// <remarks>
-    /// جاهای خالیِ بندها هرجا برنامه عدد را می‌داند پر می‌شوند و هرجا نمی‌داند
-    /// خط‌چین می‌مانند تا دستی نوشته شوند — همان رفتاری که بقیه‌ی کادر عنوان دارد.
-    /// </remarks>
-    private void DrawNotes(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m)
+    public void RenderNotes(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m)
     {
         canvas.DrawRect(r, _border);
-        const float pad = 5f;
-        float right = r.Right - pad;
-        float maxWidth = r.Width - pad * 2;
+        InClip(canvas, r, () =>
+        {
+            float right = r.Right - 5f, maxWidth = r.Width - 10f;
+            text.Draw(canvas, $"** {SiteNotes.Title} **", right, r.Top + 11f, _head);
 
-        text.Draw(canvas, SiteNotes.Title, right, r.Top + 11f, _head);
+            // پایین کادر برای «نام جوشکار» و «امضاء مالک» کنار گذاشته می‌شود.
+            float footer = r.Bottom - 22f;
+            float top = r.Top + 22f;
 
-        using var body = new SKPaint { Color = Ink, IsAntialias = true, TextSize = 5.6f };
-        float lineHeight = body.TextSize * 1.3f;
-        float y = r.Top + 24f;
+            using var body = new SKPaint { Color = Ink, IsAntialias = true, FakeBoldText = true };
+            float lineHeight = 0;
+            foreach (var size in new[] { 6.4f, 6f, 5.6f, 5.2f, 4.8f, 4.4f })
+            {
+                body.TextSize = size;
+                lineHeight = size * 1.45f;
+                if (NotesHeight(body, maxWidth, lineHeight, s, m) <= footer - top) break;
+            }
 
-        foreach (var note in SiteNotes.Before)
-            y = DrawNote(canvas, note, right, y, maxWidth, lineHeight, body, s, m) + 1.5f;
+            float y = top;
+            foreach (var note in SiteNotes.Before)
+                y = text.DrawWrapped(canvas, SiteNotes.Fill(note, s, m), right, y, maxWidth, lineHeight, body);
+            y = text.DrawWrapped(canvas, SiteNotes.BuildingLine(m), right, y, maxWidth, lineHeight, body);
+            y = DrawServiceLineChoice(canvas, right, y, lineHeight, body, m.ServiceLineInstalled);
+            foreach (var note in SiteNotes.After)
+                y = text.DrawWrapped(canvas, SiteNotes.Fill(note, s, m), right, y, maxWidth, lineHeight, body);
 
-        y = DrawServiceLineChoice(canvas, right, y, maxWidth, lineHeight, body,
-                                  m.ServiceLineInstalled);
-
-        foreach (var note in SiteNotes.After)
-            y = DrawNote(canvas, note, right, y, maxWidth, lineHeight, body, s, m) + 1.5f;
-
-        y += 2f;
-        canvas.DrawLine(r.Left + pad, y, right, y, _hair);
-        y += lineHeight;
-        y = text.DrawWrapped(canvas, SiteNotes.MaterialsUndertaking,
-                             right, y, maxWidth, lineHeight, body);
-
-        // متن تعهدات از ستون مجری به اینجا منتقل شده تا همه‌ی متن‌های ثابت
-        // یکجا باشند.
-        DrawObligations(canvas, r, y + lineHeight, r.Bottom - 8f, m);
+            text.Draw(canvas, "نام جوشکار :", right, r.Bottom - 8f, _label);
+            text.Draw(canvas, "امضاء مالک", r.Left + r.Width * 0.30f, r.Bottom - 8f, _label, TextAnchor.Center);
+        });
     }
 
-    /// <summary>یک بند توضیحات، با پر کردن جای خالی از داده‌ی نقشه.</summary>
-    /// <remarks>
-    /// پرکردن جای خالی در <see cref="SiteNotes.Fill"/> است، نه اینجا. پیش‌تر
-    /// همین‌جا و از روی <b>شماره‌ی بند</b> حدس زده می‌شد؛ وقتی بندها دوباره
-    /// شماره خوردند، شرط بی‌صدا از کار افتاد و متراژ کل روی هر برگه‌ی
-    /// چاپ‌شده به‌جای عدد «.........» می‌شد.
-    /// </remarks>
-    private float DrawNote(SKCanvas canvas, NoteLine note, float right, float y,
-                           float maxWidth, float lineHeight, SKPaint body,
-                           DrawingSummary s, ProjectMetadata m) =>
-        text.DrawWrapped(canvas, SiteNotes.Fill(note, s, m),
-                         right, y, maxWidth, lineHeight, body);
-
-    /// <summary>بند ۴ — دو گزینه‌ی علمک، هرکدام با مربع انتخاب برداری.</summary>
-    private float DrawServiceLineChoice(SKCanvas canvas, float right, float y,
-                                        float maxWidth, float lineHeight, SKPaint body,
-                                        bool? installed)
+    private float NotesHeight(SKPaint body, float maxWidth, float lineHeight, DrawingSummary s, ProjectMetadata m)
     {
-        text.Draw(canvas, SiteNotes.ServiceLineLead, right, y, body, TextAnchor.Right, maxWidth);
+        int lines = SiteNotes.Before.Sum(n => text.Wrap(SiteNotes.Fill(n, s, m), body, maxWidth).Count)
+                  + text.Wrap(SiteNotes.BuildingLine(m), body, maxWidth).Count
+                  + 1
+                  + SiteNotes.After.Sum(n => text.Wrap(SiteNotes.Fill(n, s, m), body, maxWidth).Count);
+        return lines * lineHeight;
+    }
 
-        using var box = new SKPaint
-        { Color = Ink, StrokeWidth = 0.6f, Style = SKPaintStyle.Stroke, IsAntialias = true };
-
-        float size = body.TextSize * 0.9f;
-        float x = right - text.Measure(SiteNotes.ServiceLineLead, body) - 6f;
+    /// <summary>بند ۴ — «نصب گردیده ⊗ نگردیده ○»: دایره، مثل نمونه.</summary>
+    private float DrawServiceLineChoice(SKCanvas canvas, float right, float y, float lineHeight,
+                                        SKPaint body, bool? installed)
+    {
+        text.Draw(canvas, SiteNotes.ServiceLineLead, right, y, body);
+        float x = right - text.Measure(SiteNotes.ServiceLineLead, body) - 5f;
+        float d = body.TextSize * 1.05f;
 
         for (int i = 0; i < SiteNotes.ServiceLineOptions.Length; i++)
         {
             var option = SiteNotes.ServiceLineOptions[i];
             text.Draw(canvas, option, x, y, body);
-            x -= text.Measure(option, body) + 3f;
+            x -= text.Measure(option, body) + 2.5f;
 
-            var square = new SKRect(x - size, y - size, x, y);
-            canvas.DrawRect(square, box);
-
-            // کدام گزینه تیک بخورد را لایه‌ی دامنه می‌گوید، نه اندیس محلی.
-            if (SiteNotes.IsServiceLineOptionTicked(i, installed))
-                DrawTick(canvas, square, box);
-
-            x -= size + 7f;
+            var circle = new SKRect(x - d, y - d * 0.88f, x, y + d * 0.12f);
+            DrawChoiceCircle(canvas, circle, SiteNotes.IsServiceLineOptionTicked(i, installed));
+            x -= d + 6f;
         }
-        return y + lineHeight + 1.5f;
+        return y + lineHeight;
     }
 
-    /// <summary>فیلدهای ۱، ۲، ۳، ۱۵، ۱۶، ۱۷، ۲۹ — ارقام پروژه.</summary>
-    private void DrawFigures(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m)
-    {
-        canvas.DrawRect(r, _border);
-        float pad = 5f, y = r.Top + 11f, right = r.Right - pad;
+    // ======================================================================
+    //  ستون تعهدات — کنار پلان
+    // ======================================================================
 
-        text.Draw(canvas, "مشخصات پروژه", right, y, _head);
-        y += 12f;
-
-        y = Field(canvas, right, y, r.Left + pad, "تعداد طبقات", m.FloorCount?.ToString());
-        y = Field(canvas, right, y, r.Left + pad, "تعداد واحد", m.UnitCount?.ToString());
-        y = Field(canvas, right, y, r.Left + pad, "زیربنای حرارتی (U.S)", Num(m.HeatedAreaM2, "m²"));
-        y = Field(canvas, right, y, r.Left + pad, "زیربنای کل (T.S)", Num(m.TotalAreaM2, "m²"));
-
-        y += 4f;
-        canvas.DrawLine(r.Left + pad, y, right, y, _hair);
-        y += 11f;
-
-        // مقادیر خودکار از نقشه
-        y = Field(canvas, right, y, r.Left + pad, "دورترین نقطه مصرف (L)",
-                  $"{s.LongestRunM:0.##} m");
-        y = Field(canvas, right, y, r.Left + pad, "متراژ کل لوله‌کشی",
-                  $"{s.TotalLengthM:0.##} m");
-
-        string install = m.Installation switch
-        {
-            InstallationType.Concealed => "توکار",
-            InstallationType.Exposed => "روکار",
-            _ => "—"
-        };
-        y = Field(canvas, right, y, r.Left + pad, "نوع پروژه", install);
-        y = Field(canvas, right, y, r.Left + pad, "شماره فیش بانکی", m.BankReceiptNumber);
-
-        // فیلد ۱۳ — مهر و امضای شرکت مجری، یک کادر واحد تا ته ستون.
-        float boxTop = y + 3f;
-        _imageBox.Draw(canvas,
-            new SKRect(r.Left + pad, boxTop, right, r.Bottom - 6f),
-            _contractorStamp, "مهر و امضای شرکت");
-    }
-
-    /// <summary>
-    /// متن ثابت تعهدات — همیشه و بدون وابستگی به داده‌ی پروژه چاپ می‌شود.
-    /// </summary>
+    /// <summary>متن ثابت تعهدات و در پایینش «امضاء و اثر انگشت مالک».</summary>
     /// <remarks>
     /// مربع‌های انتخاب <b>برداری</b> کشیده می‌شوند نه با نویسه‌ی <c>☐</c>:
     /// قلم Vazirmatn آن گلیف را ندارد و اگر خام نوشته شود یا تهی چاپ می‌شود یا
     /// به قلم سیستم می‌افتد — همان چیزی که به‌خاطر مجوز، کل برگه از آن پرهیز دارد.
     /// </remarks>
-    /// <returns>خط پایه‌ی پس از آخرین سطر، تا هرچه زیرش می‌آید جا داشته باشد.</returns>
-    private float DrawObligations(SKCanvas canvas, SKRect r, float top, float bottomLimit,
-                                  ProjectMetadata meta)
+    public void RenderObligations(SKCanvas canvas, SKRect r, ProjectMetadata m)
     {
-        const float pad = 5f;
-        float right = r.Right - pad;
-        float maxWidth = r.Width - pad * 2;
-
-        // اندازه‌ی قلم از پیش قفل نمی‌شود: عرض ستون و طول متن هر دو ممکن است
-        // عوض شوند، و متن حقوقی نباید نه از کادر بیرون بزند نه کوتاه شود. پس
-        // بزرگ‌ترین اندازه‌ای انتخاب می‌شود که کامل جا شود.
-        float available = bottomLimit - top - 8f;
-        using var body = new SKPaint { Color = Ink, IsAntialias = true };
-
-        float size = 5.4f, lineHeight = 6.7f;
-        foreach (var candidate in new[] { 5.4f, 5.1f, 4.8f, 4.5f, 4.2f })
+        canvas.DrawRect(r, _border);
+        InClip(canvas, r, () =>
         {
-            body.TextSize = candidate;
-            float lh = candidate * 1.26f;
-            if (MeasureObligations(body, maxWidth, lh) <= available)
+            float right = r.Right - 4f, maxWidth = r.Width - 8f;
+
+            // پایین ستون: امضا و اثر انگشت مالک.
+            float signTop = r.Bottom - r.Height * 0.27f;
+            canvas.DrawLine(r.Left, signTop, r.Right, signTop, _grid);
+            text.Draw(canvas, "امضاء و اثر انگشت مالک :", right, signTop + 9f, _label, TextAnchor.Right, maxWidth);
+            FitImage(canvas, m.OwnerSignature, new SKRect(r.Left + 3f, signTop + 13f, r.Right - 3f, r.Bottom - 3f));
+
+            // متن حقوقی نباید نه از کادر بیرون بزند نه کوتاه شود: بزرگ‌ترین قلمی که کامل جا شود.
+            float top = r.Top + 4f, available = signTop - top - 4f;
+            using var body = new SKPaint { Color = Ink, IsAntialias = true, FakeBoldText = true };
+            float lineHeight = 0;
+            foreach (var size in new[] { 6f, 5.6f, 5.2f, 4.8f, 4.4f, 4f })
             {
-                size = candidate;
-                lineHeight = lh;
-                break;
+                body.TextSize = size;
+                lineHeight = size * 1.32f;
+                if (MeasureObligations(body, maxWidth, lineHeight) <= available) break;
             }
-            size = candidate;
-            lineHeight = lh;
-        }
-        body.TextSize = size;
 
-        canvas.DrawLine(r.Left + pad, top - 3f, right, top - 3f, _hair);
-
-        float y = top + size + 2f;
-        y = text.DrawWrapped(canvas, Obligations.First, right, y, maxWidth, lineHeight, body);
-        y += 2f;
-        y = text.DrawWrapped(canvas, Obligations.Second, right, y, maxWidth, lineHeight, body);
-        y += 2f;
-
-        // بند سوم سه مربع انتخاب دارد که میان متن می‌نشینند.
-        y = text.DrawWrapped(canvas, Obligations.ThirdLead, right, y, maxWidth, lineHeight, body);
-        y = DrawCheckboxRow(canvas, right, y, body, lineHeight, meta.RequiredAppliances);
-        y = text.DrawWrapped(canvas, Obligations.ThirdTail, right, y, maxWidth, lineHeight, body);
-        return y;
+            float y = top + body.TextSize + 1f;
+            y = text.DrawWrapped(canvas, Obligations.First, right, y, maxWidth, lineHeight, body);
+            y = text.DrawWrapped(canvas, Obligations.Second, right, y, maxWidth, lineHeight, body);
+            y = text.DrawWrapped(canvas, Obligations.ThirdLead, right, y, maxWidth, lineHeight, body);
+            y = DrawApplianceChoices(canvas, right, y, maxWidth, lineHeight, body, m.RequiredAppliances);
+            text.DrawWrapped(canvas, Obligations.ThirdTail, right, y, maxWidth, lineHeight, body);
+        });
     }
 
-    /// <summary>ارتفاع کل متن تعهدات در اندازه‌ی قلم داده‌شده.</summary>
     private float MeasureObligations(SKPaint body, float maxWidth, float lineHeight)
     {
         int lines = text.Wrap(Obligations.First, body, maxWidth).Count
                   + text.Wrap(Obligations.Second, body, maxWidth).Count
                   + text.Wrap(Obligations.ThirdLead, body, maxWidth).Count
                   + text.Wrap(Obligations.ThirdTail, body, maxWidth).Count
-                  + 1;                       // ردیف مربع‌های انتخاب
-        return lines * lineHeight + 4f;      // به‌علاوه‌ی فاصله‌ی میان بندها
+                  + ApplianceRows(body, maxWidth);
+        return lines * lineHeight + body.TextSize;
     }
 
-    /// <summary>ردیف سه گزینه‌ی بند سوم، هرکدام با یک مربع خالی برداری.</summary>
-    private float DrawCheckboxRow(SKCanvas canvas, float right, float y, SKPaint body,
-                                  float lineHeight,
-                                  IReadOnlyList<RequiredAppliance> selected)
+    /// <summary>گزینه‌های بند سوم؛ هر جا سطر پر شد، به سطر بعد می‌روند (ستون باریک است).</summary>
+    private float DrawApplianceChoices(SKCanvas canvas, float right, float y, float maxWidth,
+                                       float lineHeight, SKPaint body,
+                                       IReadOnlyList<RequiredAppliance> selected)
     {
         using var box = new SKPaint
         { Color = Ink, StrokeWidth = 0.6f, Style = SKPaintStyle.Stroke, IsAntialias = true };
-
-        float size = body.TextSize * 0.9f;
+        float size = body.TextSize * 0.95f;
         float x = right;
 
         foreach (var appliance in Obligations.Appliances)
         {
             var option = Obligations.NameOf(appliance);
-            float labelWidth = text.Measure(option, body);
-            text.Draw(canvas, option, x, y, body);
-            x -= labelWidth + 3f;
+            float width = text.Measure(option, body) + 3f + size;
+            if (x - width < right - maxWidth)
+            {
+                y += lineHeight;
+                x = right;
+            }
 
-            var square = new SKRect(x - size, y - size, x, y);
+            text.Draw(canvas, option, x, y, body);
+            x -= text.Measure(option, body) + 2f;
+            var square = new SKRect(x - size, y - size * 0.92f, x, y + size * 0.08f);
             canvas.DrawRect(square, box);
             if (selected.Contains(appliance)) DrawTick(canvas, square, box);
-
-            x -= size + 8f;
+            x -= size + 6f;
         }
         return y + lineHeight;
     }
 
-    /// <summary>فیلدهای ۱۸ و ۱۹ — جدول مصرف‌کننده‌ها.</summary>
-    private void DrawConsumers(SKCanvas canvas, SKRect r, DrawingSummary s)
+    private int ApplianceRows(SKPaint body, float maxWidth)
     {
-        canvas.DrawRect(r, _border);
-        float pad = 4f, right = r.Right - pad, y = r.Top + 11f;
-
-        text.Draw(canvas, "مصرف‌کننده‌ها", right, y, _head);
-        y += 11f;
-
-        // ستون‌ها از راست: نام | علامت | مترمکعب | تعداد | جمع
-        // «علامت» همان کد استانداردی است که روی خود نقشه کنار گره نوشته می‌شود،
-        // پس جدول و نقشه با یک نگاه به هم وصل می‌شوند.
-        float cName = right;
-        float cCode = r.Left + r.Width * 0.60f;
-        float cUnit = r.Left + r.Width * 0.44f;
-        float cCount = r.Left + r.Width * 0.28f;
-        float cTotal = r.Left + pad + 22f;
-
-        text.Draw(canvas, "نام", cName, y, _label);
-        text.Draw(canvas, "علامت", cCode, y, _label);
-        text.Draw(canvas, "م.مکعب", cUnit, y, _label);
-        text.Draw(canvas, "تعداد", cCount, y, _label);
-        text.Draw(canvas, "جمع", cTotal, y, _label);
-        y += 3f;
-        canvas.DrawLine(r.Left + pad, y, right, y, _hair);
-        y += 9f;
-
-        // ردیف نوع کنتور و ردیف جمع، هر دو زیر فهرست می‌نشینند؛ جا برایشان
-        // کنار گذاشته می‌شود تا فهرستِ بلند رویشان نیفتد.
-        const float rowHeight = 8.5f;
-        const float totalBlockHeight = 26f;
-        float listLimit = r.Bottom - totalBlockHeight;
-
-        foreach (var c in s.Consumers)
+        int rows = 1;
+        float used = 0, size = body.TextSize * 0.95f;
+        foreach (var option in Obligations.Options)
         {
-            if (y > listLimit) break;   // بیش از این جا نیست
-            text.Draw(canvas, c.NameFa, cName, y, _small, TextAnchor.Right, cName - cCode - 4f);
-            // کد لاتین است؛ با DrawPlain کشیده می‌شود تا شکل‌دهی فارسی رویش اثر نگذارد.
-            text.DrawPlain(canvas, c.Code, cCode - text.Measure(c.Code, _small), y, _small);
-            text.Draw(canvas, $"{c.UnitDemand:0.##}", cUnit, y, _small);
-            text.Draw(canvas, $"{c.Count}", cCount, y, _small);
-            text.Draw(canvas, $"{c.TotalDemand:0.##}", cTotal, y, _small);
-            y += rowHeight;
+            float width = text.Measure(option, body) + 3f + size + 6f;
+            if (used + width > maxWidth && used > 0) { rows++; used = 0; }
+            used += width;
         }
-
-        // ردیف جمع **دنبال فهرست می‌آید**، نه اینکه به کف ستون میخ شود.
-        //
-        // پیش‌تر `yTotal = r.Bottom - 8f` بود و روی نقشه‌ی چهار مصرف‌کننده‌ای،
-        // TOTAL ته ستون می‌افتاد با یک فضای خالی بزرگ وسطش — کارفرما همین را
-        // گزارش کرد. حالا درست زیر آخرین ردیف می‌نشیند، و فقط اگر فهرست بلند
-        // باشد تا کف ستون پایین می‌رود.
-        float yTotal = Math.Min(y + 4f, r.Bottom - totalBlockHeight + rowHeight);
-
-        canvas.DrawLine(r.Left + pad, yTotal - 8f, right, yTotal - 8f, _hair);
-        text.Draw(canvas, "TOTAL", cName, yTotal, _head);
-        text.Draw(canvas, $"{s.TotalConsumerCount}", cCount, yTotal, _head);
-        text.Draw(canvas, $"{s.TotalDemand:0.##}", cTotal, yTotal, _head);
-
-        DrawMeterType(canvas, r, yTotal + 13f, s);
+        return rows;
     }
 
-    /// <summary>
-    /// نوع کنتور، بلافاصله زیر ردیف جمع.
-    /// </summary>
-    /// <remarks>
-    /// از مجموع ظرفیت مصرف‌کننده‌ها و زیربنای حرارتی (U.S) حساب می‌شود — هر کدام
-    /// بزرگ‌تر بود. منطقش در <see cref="MeterCatalog"/> است، نه اینجا: رندرر
-    /// نباید قاعده‌ی مهندسی را بداند، همان‌طور که سایز لوله را هم نمی‌داند.
-    /// <para>
-    /// اگر قابل تعیین نباشد «—» چاپ می‌شود، نه حدس. عدد ساختگی روی سندی که مهر
-    /// و امضا می‌شود بدتر از جای خالی است — همان قاعده‌ی جاهای خالی توضیحات.
-    /// </para>
-    /// </remarks>
-    private void DrawMeterType(SKCanvas canvas, SKRect r, float y, DrawingSummary s)
-    {
-        if (y > r.Bottom - 4f) return;   // ستون جا ندارد
+    // ======================================================================
+    //  کادر عنوان — پایین، سمت راست
+    // ======================================================================
 
-        const float pad = 4f;
-        float right = r.Right - pad;
-
-        text.Draw(canvas, "نوع کنتور", right, y, _label);
-
-        // نام کلاس لاتین است (G6)؛ با DrawPlain تا شکل‌دهی فارسی رویش اثر نگذارد.
-        string value = s.Meter.Class?.Name ?? "—";
-        text.DrawPlain(canvas, value, r.Left + pad + 22f, y, _head);
-
-        // انتخاب دستی علامت می‌خورد، تا معلوم باشد عدد از جدول نیامده.
-        if (s.MeterIsManual)
-            text.Draw(canvas, "(دستی)", r.Left + pad + 22f + text.Measure(value, _head) + 14f,
-                      y, _label, TextAnchor.Left);
-    }
-
-    /// <summary>
-    /// فیلدهای ۸ و ۹ — «نوع اجناس بکار برده شده»: متراژ لوله به تفکیک اینچ
-    /// و جدول اتصالات، مانند فرم اصلی در یک بلوک.
-    /// </summary>
-    private void DrawMaterial(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata meta)
+    /// <param name="catalog">
+    /// فهرست کامل مصرف‌کننده‌ها (<c>data/consumers.json</c>): جدول نمونه همه‌ی ده
+    /// نوع را با ضریبشان دارد، نه فقط آن‌هایی که در نقشه هست. بی‌آن، فقط
+    /// مصرف‌کننده‌های نقشه چاپ می‌شوند.
+    /// </param>
+    /// <param name="capacity">برای فهرست سایزها و رنگشان؛ بی‌آن، سایزهای خود نقشه.</param>
+    public void RenderTitleBlock(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m,
+                                 ContractorInfo c, IReadOnlyList<ConsumerType>? catalog,
+                                 CapacityTable? capacity)
     {
         canvas.DrawRect(r, _border);
-        float pad = 4f, right = r.Right - pad, y = r.Top + 11f;
-
-        text.Draw(canvas, "نوع اجناس بکار برده شده", right, y, _head);
-        y += 11f;
-
-        text.Draw(canvas, "سایز", right, y, _label);
-        text.Draw(canvas, "طول (m)", r.Left + pad + 30f, y, _label);
-        y += 3f;
-        canvas.DrawLine(r.Left + pad, y, right, y, _hair);
-        y += 9f;
-
-        using var swatch = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
-
-        // ترتیب از خودِ فهرست می‌آید و صعودی بر حسب اینچ است. اینجا دوباره مرتب
-        // نمی‌شود: مرتب‌سازی الفبایی روی رشته، «1/2"» را وسط جدول می‌انداخت.
-        foreach (var (size, lengthM) in s.LengthBySizeM)
+        InClip(canvas, r, () =>
         {
-            if (y > r.Bottom - 16f) break;
+            float W = r.Width;
+            float materialsBottom = r.Top + r.Height * 0.325f;
+            const float bankRowHeight = 14f;
+            float bankTop = r.Bottom - bankRowHeight;
 
-            // نوار رنگ — همان کد رنگ استاندارد نقشه، از خودِ سایز
-            if (SKColor.TryParse(size.ColorHex, out var col))
+            var sizes = capacity?.Sizes ?? s.LengthBySizeM.Select(e => e.Size).ToList();
+            DrawMaterials(canvas, new SKRect(r.Left, r.Top, r.Right, materialsBottom), s, m, sizes);
+
+            float xLeft = r.Left + W * 0.26f;        // پایان ستون چپ (امضاها)
+            float xRight = r.Right - W * 0.21f;      // آغاز ستون راست (مجری)
+            var left = new SKRect(r.Left, materialsBottom, xLeft, bankTop);
+            var middle = new SKRect(xLeft, materialsBottom, xRight, bankTop);
+            var rightCol = new SKRect(xRight, materialsBottom, r.Right, bankTop);
+
+            canvas.DrawLine(r.Left, materialsBottom, r.Right, materialsBottom, _border);
+            canvas.DrawLine(xLeft, materialsBottom, xLeft, bankTop, _border);
+
+            float yAfterOwner = DrawContractorAndOwner(canvas, new SKRect(xLeft, materialsBottom, r.Right, bankTop), c, m);
+            canvas.DrawLine(xRight, yAfterOwner, xRight, bankTop, _border);
+
+            float yConsumers = DrawFigures(canvas, new SKRect(middle.Left, yAfterOwner, middle.Right, bankTop), s, m);
+            DrawConsumers(canvas, new SKRect(middle.Left, yConsumers, middle.Right, bankTop), s, catalog);
+            DrawContractorColumn(canvas, new SKRect(rightCol.Left, yAfterOwner, rightCol.Right, bankTop), c);
+            DrawSignatures(canvas, left, s, m);
+
+            // ردیف پایانی: شماره فیش بانکی
+            canvas.DrawLine(r.Left, bankTop, r.Right, bankTop, _border);
+            text.Draw(canvas, "شماره فیش بانکی :", r.Right - Pad - 2f, r.Bottom - 4f, _label);
+            text.Draw(canvas, m.BankReceiptNumber, r.Right - Pad - 6f - text.Measure("شماره فیش بانکی :", _label),
+                      r.Bottom - 4f, _value);
+        });
+    }
+
+    /// <summary>
+    /// بالای کادر عنوان: «نوع اجناس بکار برده شده» (طول به تفکیک سایز و اتصالات)،
+    /// پوشش لوله و فشارسنج، و شرح رنگ‌ها.
+    /// </summary>
+    private void DrawMaterials(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m,
+                               IReadOnlyList<PipeSize> sizes)
+    {
+        float W = r.Width;
+        // ستون‌ها از راست به چپ، با نسبت‌های نمونه.
+        float x0 = r.Right;
+        float x1 = x0 - W * 0.04f;                // سرستون عمودی «نوع اجناس بکار برده شده»
+        float x2 = x1 - W * 0.17f;                // برچسب‌ها (اندازه لوله / طول / نام اتصال)
+        float sizeWidth = W * 0.048f;
+        int n = Math.Max(sizes.Count, 1);
+        float x3 = x2 - sizeWidth * n;            // سایزها
+        float x4 = x3 - sizeWidth;                // جمع
+        float x5 = x4 - W * 0.035f;               // برچسب عمودی پوشش لوله / فشارسنج
+        float x6 = x5 - W * 0.10f;                // دایره‌ها
+        // باقی (تا r.Left): شرح رنگ‌ها
+
+        float headerH = r.Height * 0.115f, lengthH = r.Height * 0.19f;
+        float y1 = r.Top + headerH, y2 = y1 + lengthH;
+        float fittingH = (r.Bottom - y2) / 5f;
+
+        // ---- سرستون عمودی
+        VLabel(canvas, "نوع اجناس بکار برده شده", new SKRect(x1, r.Top, x0, r.Bottom), _label);
+        canvas.DrawLine(x1, r.Top, x1, r.Bottom, _grid);
+
+        // ---- ردیف سایزها و طول‌ها
+        text.Draw(canvas, "اندازه لوله به اینچ", x1 - Pad, y1 - headerH / 2f + 2f, _label, TextAnchor.Right, x1 - x2 - 4f);
+        text.Draw(canvas, "طول لوله به متر", x1 - Pad, y2 - lengthH / 2f + 2f, _label, TextAnchor.Right, x1 - x2 - 4f);
+        canvas.DrawLine(x2, r.Top, x2, r.Bottom, _grid);
+
+        var lengths = s.LengthBySizeM.ToDictionary(e => e.Size.Key, e => e.LengthM);
+        using var lengthPaint = new SKPaint { Color = Ink, TextSize = 5.4f, IsAntialias = true };
+        for (int i = 0; i <= n; i++)
+        {
+            float right = x2 - i * sizeWidth;
+            float mid = right - sizeWidth / 2f;
+            if (i < n)
             {
-                swatch.Color = col;
-                canvas.DrawRect(new SKRect(right - 46f, y - 5f, right - 34f, y - 1f), swatch);
+                string key = i < sizes.Count ? sizes[i].Key : "";
+                Plain(canvas, key, mid, y1 - headerH / 2f + 2f, _label);
+                if (lengths.TryGetValue(key, out double len) && len > 0)
+                    Plain(canvas, $"{len:0.##}", mid, y2 - lengthH / 2f + 2f, lengthPaint, sizeWidth - 2f);
             }
+            else
+            {
+                text.Draw(canvas, "جمع", mid, y1 - headerH / 2f + 2f, _label, TextAnchor.Center);
+                if (s.TotalLengthM > 0)
+                    Plain(canvas, $"{s.TotalLengthM:0.##}", mid, y2 - lengthH / 2f + 2f, lengthPaint, sizeWidth - 2f);
+            }
+            canvas.DrawLine(right - sizeWidth, r.Top, right - sizeWidth, y2, _grid);
+        }
+        canvas.DrawLine(x4, r.Top, r.Right - (r.Right - x1), r.Top, _grid);
+        canvas.DrawLine(x4, y1, x1, y1, _grid);
+        canvas.DrawLine(x4, y2, x1, y2, _grid);
+        canvas.DrawLine(x4, r.Top, x4, r.Bottom, _grid);
 
-            text.Draw(canvas, size.Key, right - 50f, y, _small, TextAnchor.Right);
-            text.Draw(canvas, $"{lengthM:0.##}", r.Left + pad + 30f, y, _small);
-            y += 8.5f;
+        // ---- اتصالات: نام | جوشی | مقدار جوشی | مقدار دنده‌ای | دنده‌ای
+        float xName = x2 + (x1 - x2) * 0.27f;    // نوار عمودی «جوشی» میان نام و مقدار
+        float xSplit = x2 - sizeWidth * n / 2f;  // مرز مقدار جوشی و دنده‌ای
+        canvas.DrawLine(xName, y2, xName, r.Bottom, _grid);
+        canvas.DrawLine(xSplit, y2, xSplit, r.Bottom, _grid);
+        VLabel(canvas, "جوشی", new SKRect(x2, y2, xName, r.Bottom), _label);
+        VLabel(canvas, "دنده ای", new SKRect(x4, y2, x3, r.Bottom), _label);
+
+        var kinds = Enum.GetValues<FittingKind>();
+        for (int i = 0; i < kinds.Length && i < 5; i++)
+        {
+            float top = y2 + i * fittingH;
+            if (i > 0) canvas.DrawLine(xName, top, x1, top, _grid);
+            if (i > 0) canvas.DrawLine(x3, top, x2, top, _grid);
+            float baseline = top + fittingH / 2f + 2.2f;
+            var count = m.Fittings[kinds[i]];
+            text.Draw(canvas, FittingCounts.PersianName(kinds[i]), x1 - Pad, baseline, _label);
+            if (count.Welded > 0) Plain(canvas, $"{count.Welded}", (x2 + xSplit) / 2f, baseline, _value);
+            if (count.Threaded > 0) Plain(canvas, $"{count.Threaded}", (xSplit + x3) / 2f, baseline, _value);
         }
 
-        canvas.DrawLine(r.Left + pad, y - 4f, right, y - 4f, _hair);
-        text.Draw(canvas, "جمع کل", right, y + 4f, _head);
-        text.Draw(canvas, $"{s.TotalLengthM:0.##}", r.Left + pad + 30f, y + 4f, _head);
-        y += 16f;
+        // ---- پوشش لوله ای و فشارسنج: داده‌اش در برنامه نیست؛ دایره‌ی خالی برای علامت دستی.
+        canvas.DrawLine(x5, r.Top, x5, r.Bottom, _grid);
+        canvas.DrawLine(x6, r.Top, x6, r.Bottom, _grid);
+        float half = r.Top + r.Height / 2f;
+        canvas.DrawLine(x6, half, x4, half, _grid);
+        VLabel(canvas, "پوشش لوله ای", new SKRect(x5, r.Top, x4, half), _label);
+        VLabel(canvas, "فشارسنج", new SKRect(x5, half, x4, r.Bottom), _label);
 
-        DrawFittings(canvas, r, y, meta.Fittings);
+        string[] options = ["نوار پیچی", "رنگ آمیزی", "کنتوگرمی", "پوندی"];
+        float cellH = r.Height / 4f;
+        for (int i = 0; i < options.Length; i++)
+        {
+            float top = r.Top + i * cellH;
+            text.Draw(canvas, options[i], (x6 + x5) / 2f, top + 8f, _label, TextAnchor.Center, x5 - x6 - 2f);
+            float d = Math.Min(10f, cellH - 16f);
+            float cx = (x6 + x5) / 2f, cy = top + 10f + (cellH - 10f) / 2f;
+            DrawChoiceCircle(canvas, new SKRect(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f), false);
+        }
+
+        // ---- شرح رنگ‌ها
+        float legendHeadH = r.Height * 0.115f;
+        text.Draw(canvas, "شرح رنگ ها", (r.Left + x6) / 2f, r.Top + legendHeadH / 2f + 2f, _label, TextAnchor.Center);
+        canvas.DrawLine(r.Left, r.Top + legendHeadH, x6, r.Top + legendHeadH, _grid);
+        float rowH = (r.Height - legendHeadH) / Math.Max(sizes.Count, 1);
+        using var swatch = new SKPaint { StrokeWidth = 1.8f, Style = SKPaintStyle.Stroke, IsAntialias = true };
+        for (int i = 0; i < sizes.Count; i++)
+        {
+            float top = r.Top + legendHeadH + i * rowH;
+            if (i > 0) canvas.DrawLine(r.Left, top, x6, top, _grid);
+            float mid = top + rowH / 2f;
+            swatch.Color = SKColor.TryParse(sizes[i].ColorHex, out var col) ? col : SKColors.Gray;
+            float lineRight = x6 - Pad - text.Measure(sizes[i].Key, _small) - 3f;
+            canvas.DrawLine(r.Left + Pad, mid, lineRight, mid, swatch);
+            text.DrawPlain(canvas, sizes[i].Key, x6 - Pad - text.Measure(sizes[i].Key, _small), mid + 2f, _small);
+        }
     }
 
-    /// <summary>فیلد ۹ — جدول اتصالات، به تفکیک جوشی و دنده‌ای.</summary>
-    private void DrawFittings(SKCanvas canvas, SKRect r, float y, FittingCounts f)
+    /// <summary>
+    /// «شرکت مجری» و «مالک / آدرس» — دو ستون میانی و راست. خط پایه‌ی پایین را برمی‌گرداند.
+    /// </summary>
+    private float DrawContractorAndOwner(SKCanvas canvas, SKRect r, ContractorInfo c, ProjectMetadata m)
     {
-        float pad = 4f, right = r.Right - pad;
+        float right = r.Right - Pad;
+        float labelW = r.Width * 0.21f / 0.74f;   // ستون برچسب = پهنای ستون راست کادر
+        float valueRight = r.Right - labelW + 6f;
+        float maxValue = valueRight - r.Left - Pad;
 
-        canvas.DrawLine(r.Left + pad, y - 6f, right, y - 6f, _border);
-        text.Draw(canvas, "اتصالات", right, y + 4f, _head);
-        y += 14f;
+        // شرکت مجری: نام، کد و تلفن
+        float rowH = 19f;
+        text.Draw(canvas, "شرکت مجری :", right, r.Top + 12f, _label);
+        string company = c.CompanyName ?? "";
+        if (!string.IsNullOrWhiteSpace(c.CompanyCode)) company += $"  (کد {c.CompanyCode})";
+        if (!string.IsNullOrWhiteSpace(c.Phone)) company += $"   تلفن: {c.Phone}";
+        text.Draw(canvas, company, valueRight, r.Top + 12f, _value, TextAnchor.Right, maxValue);
+        float y = r.Top + rowH;
+        canvas.DrawLine(r.Left, y, r.Right, y, _grid);
 
-        // سه ستون عددی با فاصله‌ی مساوی چیده می‌شوند، نه با آفست ثابت. آفست
-        // ثابت وقتی عرض بلوک کم شد باعث شد «دنده‌ای» و «جمع» روی هم بیفتند.
-        float numericRight = r.Left + r.Width * 0.56f;
-        float slot = (numericRight - (r.Left + pad)) / 3f;
+        // مالک و آدرس ملک
+        text.Draw(canvas, "مالک : آقای / خانم", right, y + 11f, _label, TextAnchor.Right, labelW - 4f);
+        string owner = m.OwnerName ?? "";
+        if (!string.IsNullOrWhiteSpace(m.OwnerPhone)) owner += $"     تلفن: {m.OwnerPhone}";
+        text.Draw(canvas, owner, valueRight, y + 11f, _value, TextAnchor.Right, maxValue);
+        text.Draw(canvas, "آدرس :", right, y + 26f, _label);
+        text.Draw(canvas, m.OwnerAddress, valueRight, y + 26f, _value, TextAnchor.Right, maxValue);
+        y += 32f;
+        canvas.DrawLine(r.Left, y, r.Right, y, _border);
+        return y;
+    }
 
-        float cWelded = numericRight;
-        float cThreaded = numericRight - slot;
-        float cTotal = numericRight - slot * 2f;
+    /// <summary>L، U.S، T.S و نوع کنتور. خط پایه‌ی پایین را برمی‌گرداند.</summary>
+    private float DrawFigures(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m)
+    {
+        const float rowH = 14f;
+        float labelLeft = r.Left + r.Width * 0.55f;
+        canvas.DrawLine(labelLeft, r.Top, labelLeft, r.Top + rowH * 4, _grid);
 
-        text.Draw(canvas, "نوع", right, y, _label);
-        text.Draw(canvas, "جوشی", cWelded, y, _label);
-        text.Draw(canvas, "دنده‌ای", cThreaded, y, _label);
-        text.Draw(canvas, "جمع", cTotal, y, _label);
-        y += 3f;
-        canvas.DrawLine(r.Left + pad, y, right, y, _hair);
-        y += 9f;
+        string meter = s.Meter.Class?.Name is { } name ? name + (s.MeterIsManual ? "  (دستی)" : "") : "";
+        (string Label, string Symbol, string? Value, string Unit)[] rows =
+        [
+            ("دورترین نقطه مصرفی", "L =", s.LongestRunM > 0 ? $"{s.LongestRunM:0.##}" : null, "m"),
+            ("زیر بنای حرارتی", "U.S =", m.HeatedAreaM2?.ToString("0.##"), "m²"),
+            ("زیر بنای کل", "T.S =", m.TotalAreaM2?.ToString("0.##"), "m²"),
+            ("نوع کنتور", "", meter, "")
+        ];
 
-        foreach (var kind in Enum.GetValues<FittingKind>())
+        for (int i = 0; i < rows.Length; i++)
         {
-            if (y > r.Bottom - 4f) break;
-            var c = f[kind];
-
-            text.Draw(canvas, FittingCounts.PersianName(kind), right, y, _small);
-            text.Draw(canvas, Count(c.Welded), cWelded, y, _small);
-            text.Draw(canvas, Count(c.Threaded), cThreaded, y, _small);
-            text.Draw(canvas, Count(c.Total), cTotal, y, _small);
-            y += 8.5f;
+            float top = r.Top + i * rowH, baseline = top + rowH / 2f + 2.4f;
+            if (i > 0) canvas.DrawLine(r.Left, top, r.Right, top, _grid);
+            text.Draw(canvas, rows[i].Label, r.Right - Pad, baseline, _label, TextAnchor.Right, r.Right - labelLeft - 4f);
+            text.DrawPlain(canvas, rows[i].Symbol, r.Left + Pad, baseline, _small);
+            text.DrawPlain(canvas, rows[i].Unit, labelLeft - Pad - text.Measure(rows[i].Unit, _small), baseline, _small);
+            if (!string.IsNullOrWhiteSpace(rows[i].Value))
+                Plain(canvas, rows[i].Value!, (r.Left + labelLeft) / 2f, baseline, _value);
         }
+
+        float bottom = r.Top + rowH * rows.Length;
+        canvas.DrawLine(r.Left, bottom, r.Right, bottom, _border);
+        return bottom;
+    }
+
+    /// <summary>
+    /// جدول مصرف‌کننده‌ها — همه‌ی ده نوع با ضریبشان، مثل نمونه؛ ردیف آخر TOTAL.
+    /// </summary>
+    private void DrawConsumers(SKCanvas canvas, SKRect r, DrawingSummary s, IReadOnlyList<ConsumerType>? catalog)
+    {
+        // ردیف‌ها: فهرست کامل به ترتیب داده، به‌علاوه‌ی هر مصرف‌کننده‌ی نقشه که در فهرست نیست.
+        var used = s.Consumers.ToDictionary(x => x.Code);
+        var lines = new List<(string Code, string Name, double Unit, int Count)>();
+        foreach (var t in catalog ?? [])
+            lines.Add((t.Code, t.NameFa, t.Demand, used.TryGetValue(t.Code, out var u) ? u.Count : 0));
+        foreach (var u in s.Consumers.Where(x => lines.All(l => l.Code != x.Code)))
+            lines.Add((u.Code, u.NameFa, u.UnitDemand, u.Count));
+
+        // ستون‌ها از راست: نام مصرف کننده | متر مکعب | تعداد | علائم اختصاری
+        float xName = r.Right - r.Width * 0.38f;
+        float xVolume = xName - r.Width * 0.18f;
+        float xCount = xVolume - r.Width * 0.16f;
+        foreach (var x in new[] { xName, xVolume, xCount })
+            canvas.DrawLine(x, r.Top, x, r.Bottom, _grid);
+
+        int rows = lines.Count + 2;    // سرستون + ردیف‌ها + TOTAL
+        float rowH = (r.Bottom - r.Top) / rows;
+        float fontScale = Math.Min(1f, rowH / 12f);
+        using var name = new SKPaint { Color = Ink, TextSize = 5.6f * fontScale, IsAntialias = true, FakeBoldText = true };
+        using var cell = new SKPaint { Color = Ink, TextSize = 6.2f * fontScale, IsAntialias = true };
+        using var code = new SKPaint { Color = Ink, TextSize = 6.2f * fontScale, IsAntialias = true, FakeBoldText = true };
+
+        float Baseline(int row) => r.Top + row * rowH + rowH / 2f + cell.TextSize * 0.36f;
+
+        text.Draw(canvas, "نام مصرف کننده", (r.Right + xName) / 2f, Baseline(0), _label, TextAnchor.Center);
+        text.Draw(canvas, "متر مکعب", (xName + xVolume) / 2f, Baseline(0), _label, TextAnchor.Center);
+        text.Draw(canvas, "تعداد", (xVolume + xCount) / 2f, Baseline(0), _label, TextAnchor.Center);
+        text.Draw(canvas, "علائم اختصاری", (xCount + r.Left) / 2f, Baseline(0), _label, TextAnchor.Center);
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            int row = i + 1;
+            canvas.DrawLine(r.Left, r.Top + row * rowH, r.Right, r.Top + row * rowH, _grid);
+            var l = lines[i];
+            float y = Baseline(row);
+            text.Draw(canvas, l.Name, r.Right - Pad, y, name, TextAnchor.Right, r.Right - xName - 4f);
+            text.DrawPlain(canvas, l.Code, r.Left + Pad, y, code);
+            text.DrawPlain(canvas, $"{l.Unit:0.##}", xCount - Pad - text.Measure($"{l.Unit:0.##}", cell), y, cell);
+            if (l.Count > 0)
+            {
+                Plain(canvas, $"{l.Count}", (xVolume + xCount) / 2f, y, cell);
+                Plain(canvas, $"{l.Unit * l.Count:0.##}", (xName + xVolume) / 2f, y, cell);
+            }
+        }
+
+        int total = lines.Count + 1;
+        canvas.DrawLine(r.Left, r.Top + total * rowH, r.Right, r.Top + total * rowH, _grid);
+        text.Draw(canvas, "جمع کل مصرف", r.Right - Pad, Baseline(total), name);
+        text.DrawPlain(canvas, "TOTAL", r.Left + Pad, Baseline(total), code);
+        if (s.TotalConsumerCount == 0) return;
+        Plain(canvas, $"{s.TotalConsumerCount}", (xVolume + xCount) / 2f, Baseline(total), code);
+        Plain(canvas, $"{s.TotalDemand:0.##}", (xName + xVolume) / 2f, Baseline(total), code);
+    }
+
+    /// <summary>ستون راست: آدرس کامل مجری، مهر و امضاء مجری، تاریخ ترسیم، کد کامپیوتری.</summary>
+    private void DrawContractorColumn(SKCanvas canvas, SKRect r, ContractorInfo c)
+    {
+        float right = r.Right - Pad, width = r.Width - Pad * 2;
+        float addressBottom = r.Top + r.Height * 0.30f;
+        float dateTop = r.Bottom - r.Height * 0.25f;
+        float codeTop = r.Bottom - r.Height * 0.125f;
+
+        text.Draw(canvas, "آدرس کامل مجری", right, r.Top + 9f, _label);
+        float y = text.DrawWrapped(canvas, c.Address, right, r.Top + 18f, width, 7.4f, _small);
+        if (!string.IsNullOrWhiteSpace(c.CeoName) && y < addressBottom - 2f)
+            text.Draw(canvas, $"مدیرعامل: {c.CeoName}", right, Math.Max(y, addressBottom - 4f), _small, TextAnchor.Right, width);
+        canvas.DrawLine(r.Left, addressBottom, r.Right, addressBottom, _grid);
+
+        text.Draw(canvas, "مهر و امضاء مجری", right, addressBottom + 9f, _label);
+        FitImage(canvas, c.Stamp, new SKRect(r.Left + 2f, addressBottom + 12f, r.Right - 2f, dateTop - 2f));
+        canvas.DrawLine(r.Left, dateTop, r.Right, dateTop, _grid);
+
+        text.Draw(canvas, "تاریخ ترسیم :", right, dateTop + 9f, _label);
+        var jalali = new System.Globalization.PersianCalendar();
+        var now = DateTime.Now;
+        Plain(canvas, $"{jalali.GetYear(now)}/{jalali.GetMonth(now):00}/{jalali.GetDayOfMonth(now):00}",
+              r.MidX, codeTop - 4f, _value);
+        canvas.DrawLine(r.Left, codeTop, r.Right, codeTop, _grid);
+        text.Draw(canvas, "کد کامپیوتری :", right, codeTop + 9f, _label);
+    }
+
+    /// <summary>
+    /// ستون چپ: ترسیم نقشه از، شماره پرونده، تاریخ تأیید، مهر و امضاهای تأییدکننده،
+    /// بازرس و اتحادیه، بازرس، جمع کل مصرف.
+    /// </summary>
+    private void DrawSignatures(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m)
+    {
+        // سهم هر ردیف از ارتفاع ستون، از بالا به پایین.
+        float[] shares = [0.175f, 0.062f, 0.062f, 0.17f, 0.17f, 0.157f, 0.102f, 0.10f];
+        float total = shares.Sum();
+        var rows = new SKRect[shares.Length];
+        float y = r.Top;
+        for (int i = 0; i < shares.Length; i++)
+        {
+            float h = r.Height * shares[i] / total;
+            rows[i] = new SKRect(r.Left, y, r.Right, y + h);
+            y += h;
+            if (i < shares.Length - 1) canvas.DrawLine(r.Left, y, r.Right, y, _grid);
+        }
+
+        float right = r.Right - Pad, width = r.Width - Pad * 2;
+
+        text.Draw(canvas, "ترسیم نقشه از :", right, rows[0].Top + 9f, _label);
+
+        InlineField(canvas, rows[1], "شماره پرونده", null);
+        InlineField(canvas, rows[2], "تاریخ تایید نقشه", m.ApprovalDate);
+
+        SignBox(canvas, rows[3], "مهر و امضاء تایید کننده", m.ApproverStamp, m.ApproverName);
+        SignBox(canvas, rows[4], "مهر و امضاء بازرس", m.InspectorStamp, null);
+        SignBox(canvas, rows[5], "مهر و امضاء اتحادیه", m.UnionStamp, null);
+
+        text.Draw(canvas, "بازرس", right, rows[6].Top + 9f, _label);
+        text.Draw(canvas, m.InspectorName, right, rows[6].Bottom - 4f, _value, TextAnchor.Right, width * 0.62f);
+        if (!string.IsNullOrWhiteSpace(m.InspectorCode))
+            text.Draw(canvas, $"کد {m.InspectorCode}", r.Left + Pad, rows[6].Bottom - 4f, _small, TextAnchor.Left, width * 0.36f);
+
+        text.Draw(canvas, "جمع کل مصرف", right, rows[7].Top + 9f, _label);
+        if (s.TotalDemand > 0)
+            text.DrawPlain(canvas, $"{s.TotalDemand:0.##} m³/h", r.Left + Pad, rows[7].Bottom - 4f, _value);
+    }
+
+    // ==================== ابزارهای کمکی ====================
+
+    private void InlineField(SKCanvas canvas, SKRect row, string label, string? value)
+    {
+        float baseline = row.MidY + 2.2f;
+        text.Draw(canvas, label, row.Right - Pad, baseline, _label);
+        float width = row.Width - Pad * 3 - text.Measure(label, _label);
+        text.Draw(canvas, value, row.Left + Pad, baseline, _value, TextAnchor.Left, width);
+    }
+
+    /// <summary>خانه‌ی مهر و امضا: برچسب بالا-راست، تصویر در باقی خانه، نام (اگر هست) پایین.</summary>
+    private void SignBox(SKCanvas canvas, SKRect row, string label, EmbeddedImage? image, string? name)
+    {
+        text.Draw(canvas, label, row.Right - Pad, row.Top + 9f, _label, TextAnchor.Right, row.Width - Pad * 2);
+        float bottom = row.Bottom - 2f;
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            text.Draw(canvas, name, row.MidX, row.Bottom - 3.5f, _small, TextAnchor.Center, row.Width - 4f);
+            bottom -= 8f;
+        }
+        FitImage(canvas, image, new SKRect(row.Left + 2f, row.Top + 12f, row.Right - 2f, bottom));
+    }
+
+    /// <summary>تصویر، هم‌نسبت و وسط کادر؛ نبودش خطا نیست — جای خالی برای مهر دستی.</summary>
+    private static void FitImage(SKCanvas canvas, EmbeddedImage? image, SKRect area)
+    {
+        if (area.Width <= 2 || area.Height <= 2) return;
+        using var picture = ImageLoader.Decode(image);
+        if (picture is null) return;
+
+        float scale = Math.Min(area.Width / picture.Width, area.Height / picture.Height);
+        float w = picture.Width * scale, h = picture.Height * scale;
+        float x = area.MidX - w / 2, y = area.MidY - h / 2;
+
+        using var paint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true };
+        canvas.DrawImage(picture, new SKRect(x, y, x + w, y + h), paint);
+    }
+
+    /// <summary>برچسب عمودی، وسط خانه — مثل سرستون‌های عمودی نمونه.</summary>
+    private void VLabel(SKCanvas canvas, string label, SKRect cell, SKPaint paint)
+    {
+        canvas.Save();
+        canvas.Translate(cell.MidX, cell.MidY);
+        canvas.RotateDegrees(-90);
+        text.Draw(canvas, label, 0, paint.TextSize * 0.36f, paint, TextAnchor.Center, cell.Height - 4f);
+        canvas.Restore();
+    }
+
+    /// <summary>عدد یا رشته‌ی لاتین، وسط‌چین، بی‌شکل‌دهی فارسی؛ اگر پهن‌تر از خانه بود کوچک می‌شود.</summary>
+    private void Plain(SKCanvas canvas, string value, float centerX, float y, SKPaint paint, float? maxWidth = null)
+    {
+        float width = text.Measure(value, paint);
+        if (maxWidth is { } limit && width > limit && width > 0)
+        {
+            float original = paint.TextSize;
+            paint.TextSize = original * limit / width;
+            text.DrawPlain(canvas, value, centerX - limit / 2f, y, paint);
+            paint.TextSize = original;
+            return;
+        }
+        text.DrawPlain(canvas, value, centerX - width / 2f, y, paint);
+    }
+
+    /// <summary>دایره‌ی انتخاب؛ انتخاب‌شده با ضربدر درونش (⊗)، مثل نمونه.</summary>
+    private static void DrawChoiceCircle(SKCanvas canvas, SKRect box, bool selected)
+    {
+        using var pen = new SKPaint
+        { Color = Ink, StrokeWidth = 0.6f, Style = SKPaintStyle.Stroke, IsAntialias = true };
+        canvas.DrawOval(box, pen);
+        if (!selected) return;
+
+        float k = box.Width * 0.5f * 0.7071f;
+        canvas.DrawLine(box.MidX - k, box.MidY - k, box.MidX + k, box.MidY + k, pen);
+        canvas.DrawLine(box.MidX - k, box.MidY + k, box.MidX + k, box.MidY - k, pen);
     }
 
     /// <summary>
@@ -555,9 +646,7 @@ public sealed class TitleBlockRenderer(PersianText text)
     /// </summary>
     /// <remarks>
     /// با نویسه‌ی <c>✓</c> کشیده نمی‌شود: قلم Vazirmatn آن گلیف را ندارد و
-    /// <c>SKPaint</c> بی‌قلم به قلم سیستم می‌افتد — که خروجی PDF جاسازی‌اش
-    /// می‌کند و همان مسئله‌ی مجوزی را می‌سازد که کل برگه از آن پرهیز دارد.
-    /// همان دلیلی که مربع‌ها هم برداری‌اند.
+    /// <c>SKPaint</c> بی‌قلم به قلم سیستم می‌افتد — که خروجی PDF جاسازی‌اش می‌کند.
     /// </remarks>
     private static void DrawTick(SKCanvas canvas, SKRect box, SKPaint reference)
     {
@@ -579,54 +668,12 @@ public sealed class TitleBlockRenderer(PersianText text)
         canvas.DrawPath(path, tick);
     }
 
-    /// <summary>صفر به‌صورت خط تیره نشان داده می‌شود تا جدول شلوغ نشود.</summary>
-    private static string Count(int n) => n == 0 ? "—" : n.ToString();
-
-    /// <summary>فیلدهای ۲۲ تا ۲۶ — تأیید و بازرسی؛ همه دستی پر می‌شوند.</summary>
-    private void DrawApproval(SKCanvas canvas, SKRect r, ProjectMetadata m)
+    /// <summary>ترسیم یک بخش با برش به کادر خودش، تا هرگز روی بخش همسایه نیفتد.</summary>
+    private static void InClip(SKCanvas canvas, SKRect r, Action draw)
     {
-        canvas.DrawRect(r, _border);
-        float pad = 5f, right = r.Right - pad, y = r.Top + 11f;
-
-        text.Draw(canvas, "تأیید و بازرسی", right, y, _head);
-        y += 12f;
-
-        // فیلدهای ۲۲، ۲۳، ۲۴، ۲۶
-        y = Field(canvas, right, y, r.Left + pad, "شماره نقشه", m.DrawingNumber);
-        y = Field(canvas, right, y, r.Left + pad, "تاریخ تأیید", m.ApprovalDate);
-        y = Field(canvas, right, y, r.Left + pad, "تأییدکننده", m.ApproverName);
-        y = Field(canvas, right, y, r.Left + pad, "بازرس", m.InspectorName);
-        y = Field(canvas, right, y, r.Left + pad, "کد بازرس", m.InspectorCode);
-
-        // فیلدهای ۲۴ و ۲۵ در یک کادر واحد. در صورت نبود تصویر، کادر خالی می‌ماند
-        // تا روی چاپ مهر و امضا بخورد و کد بازرس دستی نوشته شود.
-        //
-        // مهر مجری (فیلد ۱۳) اینجا نیست: به ستون «مشخصات مجری» منتقل شده، وگرنه
-        // همان یک مهر دو بار روی برگه چاپ می‌شد.
-        _imageBox.Draw(canvas,
-            new SKRect(r.Left + pad, y + 4f, right, r.Bottom - 6f),
-            m.InspectorStamp, "مهر و امضا بازرس");
+        canvas.Save();
+        canvas.ClipRect(r);
+        draw();
+        canvas.Restore();
     }
-
-    // ==================== ابزارهای کمکی ====================
-
-    /// <summary>یک ردیف «برچسب: مقدار» و بازگرداندن مختصات y ردیف بعد.</summary>
-    private float Field(SKCanvas canvas, float right, float y, float left,
-                        string label, string? value)
-    {
-        text.Draw(canvas, label, right, y, _label);
-        float labelWidth = text.Measure(label, _label);
-
-        float valueRight = right - labelWidth - 5f;
-        float available = Math.Max(valueRight - left, 8f);
-        text.Draw(canvas, string.IsNullOrWhiteSpace(value) ? "—" : value,
-                  valueRight, y, _value, TextAnchor.Right, available);
-
-        // خط راهنمای پرکردن دستی
-        canvas.DrawLine(left, y + 2f, right - labelWidth - 7f, y + 2f, _hair);
-        return y + 11f;
-    }
-
-    private static string? Num(double? v, string unit) => v is null ? null : $"{v:0.##} {unit}";
-
 }

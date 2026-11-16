@@ -8,12 +8,10 @@ namespace GasISO.App.Licensing;
 /// کلید خصوصی متناظرش فقط روی رایانه‌ی صاحب نرم‌افزار است و هرگز به این مخزن
 /// نمی‌آید.
 /// <para>
-/// <b>⚠ الان کلید توسعه اینجاست.</b> پیش از انتشار، صاحب نرم‌افزار روی رایانه‌ی
-/// خودش <c>gasiso-issuer keygen</c> را اجرا می‌کند و کلید عمومی‌اش جای متن زیر
-/// می‌نشیند و <see cref="IsDevelopment"/> نادرست می‌شود. <c>installer\build.ps1</c>
-/// تا وقتی نشانِ کلید توسعه در این فایل باشد، <b>نصب‌کننده نمی‌سازد</b> — تا
-/// برنامه‌ای که با کلید توسعه (که کلید خصوصی‌اش دست برنامه‌نویس است) لایسنس
-/// می‌پذیرد، اشتباهی به دست مشتری نرسد.
+/// <b>کلید تولید صاحب نرم‌افزار</b> — ساخته‌شده با <c>gasiso-issuer keygen</c> روی
+/// رایانه‌ی مهندس همه‌خانی، ۱۴۰۵/۰۸/۱۴. برای آزمایش با کلید توسعه، کلید توسعه را
+/// موقتاً اینجا بگذارید، <see cref="IsDevelopment"/> را درست کنید و نشانِ «کلید
+/// توسعه» (HANDOVER بخش ۱۱) را برگردانید تا <c>installer\build.ps1</c> نصب‌کننده نسازد.
 /// </para>
 /// <para>
 /// عوض کردن این کلید پس از انتشار یعنی <b>همه‌ی لایسنس‌های صادرشده باطل می‌شوند</b>.
@@ -21,15 +19,14 @@ namespace GasISO.App.Licensing;
 /// </remarks>
 internal static class ProductKey
 {
-    // DEVELOPMENT-KEY-DO-NOT-SHIP
     // (خاصیت، نه const: شرطِ روی const بولی کد غیرقابل‌دسترس می‌سازد و با
     //  TreatWarningsAsErrors ساخت را می‌شکند.)
-    public static bool IsDevelopment => true;
+    public static bool IsDevelopment => false;
 
     public const string PublicKeyPem = """
         -----BEGIN PUBLIC KEY-----
-        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEifi71boUipu0XPv4PyrZyIQQiOaD
-        9DM1G+MpwdeereZfLP3bgJ084dLdWd2EMYFkiU/K48wJScWiHoVzk8zCYA==
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+f0cCRTD2Nmgc2xkP/v+oxtz2D7q
+        EemiLfJM3tJv+nqU7njPztpZARa3XG4AFYf8qWUEjGfmE5kSpNrc9s/iYQ==
         -----END PUBLIC KEY-----
         """;
 }

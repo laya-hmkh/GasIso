@@ -113,11 +113,11 @@ internal sealed class LicenseService
             }
         }
 
-        // کشیدن و ویرایش نقشه فقط با نقش شرکت.
+        // کشیدن و ویرایش نقشه با نقش شرکت یا بازرس؛ اتحادیه فقط مهر می‌زند.
         if (Status.License is { CanDraw: false } license)
             return localized
                 ? Loc.T("License.ReadOnly.NoCompany", StampRoles.Describe(license.Roles))
-                : LicensePolicy.NoCompanyRole(license);
+                : LicensePolicy.NoDrawRole(license);
 
         return null;
     }
@@ -129,8 +129,9 @@ internal sealed class LicenseService
         : "شرکت دیگری";
 
     /// <summary>
-    /// مهرهایی که این لایسنس هنوز می‌تواند روی این نقشه بزند: نقش‌های لایسنس به‌جز
-    /// شرکت (که هنگام ثبت زده می‌شود)، در جاهای خالی. نقشه‌ی ثبت‌نشده هیچ.
+    /// مهرهایی که این لایسنس هنوز می‌تواند روی این نقشه بزند: نقش‌های لایسنس در
+    /// جاهای خالی — از جمله مهر شرکت روی نقشه‌ای که بازرس طراحی و ثبت کرده.
+    /// نقشه‌ی ثبت‌نشده هیچ.
     /// </summary>
     public IReadOnlyList<StampKind> StampableKinds(ProjectMetadata meta)
     {
@@ -138,7 +139,7 @@ internal sealed class LicenseService
         if (meta.Registration is not { } reg) return [];
         if (Classify(meta) is not (DrawingLicenseState.Registered or DrawingLicenseState.Received)) return [];
 
-        return [.. new[] { StampKind.Inspector, StampKind.Union }
+        return [.. new[] { StampKind.Company, StampKind.Inspector, StampKind.Union }
             .Where(k => license.HasRole(k) && reg.EndorsementOf(k) is null)];
     }
 
@@ -163,15 +164,21 @@ internal sealed class LicenseService
         var endorsement = _authority.Endorse(reg, kind, stamp, details, DateTime.UtcNow);
 
         reg.Endorsements.Add(endorsement);
-        if (kind == StampKind.Inspector)
+        switch (kind)
         {
-            meta.InspectorStamp = stamp.Copy();
-            meta.InspectorName = name;
-            meta.InspectorCode = code;
-        }
-        else
-        {
-            meta.UnionStamp = stamp.Copy();
+            case StampKind.Inspector:
+                meta.InspectorStamp = stamp.Copy();
+                meta.InspectorName = name;
+                meta.InspectorCode = code;
+                break;
+            case StampKind.Company:
+                // نقشه‌ی بازرس: مهر شرکت مجری در برش منجمد مجری می‌نشیند و همان‌جا چاپ می‌شود.
+                meta.Contractor ??= new ContractorInfo();
+                meta.Contractor.Stamp = stamp.Copy();
+                break;
+            default:
+                meta.UnionStamp = stamp.Copy();
+                break;
         }
 
         Log.Information("Stamp {Kind} endorsed on {Number} ({Id}), {Remaining} left",
@@ -194,14 +201,13 @@ internal sealed class LicenseService
         return LicensePolicy.DecideExport(Status, Classify(meta), Change(meta, network));
     }
 
-    /// <summary>کمبودهای ثبت، پیش از نشان دادن هر پنجره‌ای.</summary>
-    public IReadOnlyList<string> RegistrationProblems(
-        ProjectMetadata meta, ContractorInfo contractor, GasNetwork network)
+    /// <summary>کمبودهای ثبت، پیش از نشان دادن هر پنجره‌ای — فقط آنچه جلوی ثبت را می‌گیرد.</summary>
+    public IReadOnlyList<string> RegistrationProblems(ProjectMetadata meta, GasNetwork network)
     {
         if (Status.License is not { } license) return [LicensePolicy.Describe(Status.State)];
 
         var problems = LicensePolicy.RegistrationProblems(
-            license, meta.DrawingNumber, meta.OwnerAddress, contractor.Stamp, network).ToList();
+            license, meta.DrawingNumber, meta.OwnerAddress, null, network).ToList();
 
         if (_authority.IsNumberRegistered(meta.DrawingNumber))
             // شماره در سطر جدا: MessageBox ویندوز متن را چپ‌به‌راست می‌چیند و شماره‌ی
@@ -211,17 +217,96 @@ internal sealed class LicenseService
         return problems;
     }
 
-    /// <summary>ثبت نقشه با مهر شرکت — یک توکن.</summary>
+    /// <summary>
+    /// مهرهای طراح برای پنجره‌ی ثبت، هر تصویر یک بار. کسی که برای چند شرکت (یا چند بازرس)
+    /// نقشه می‌کشد، برای هر نقشه یکی را برمی‌گزیند (درخواست کارفرما، ۱۴۰۵/۰۸/۱۶).
+    /// </summary>
     /// <remarks>
-    /// موقعیت و کروکی هم زیر مُهر ثبت می‌روند. مهر بازرس جدا و پس از ثبت زده
-    /// می‌شود (<see cref="Endorse"/>) — برای همین مشتری رایگان، چون توکن این نقشه را داده.
+    /// شرکت: اول شرکت جاری «مشخصات مجری»، بعد دفترچه‌ی شرکت‌ها، بعد مهرهای شرکتِ «مهرهای
+    /// من». بازرسِ طراح: مهرهای بازرسِ «مهرهای من» با نام و کد هر کدام.
+    /// <para>
+    /// مهرهای لایسنس اول می‌آیند و اولی پیش‌فرض است. مهرهای بارگذاری‌شده‌ای که هنوز در
+    /// لایسنس نیستند هم با <see cref="DesignerChoice.Licensed"/> = false در آخر فهرست
+    /// می‌آیند تا پنجره‌ی ثبت آن‌ها را خاکستری نشان دهد — وگرنه کاربر نمی‌فهمید مهرش کجا
+    /// رفته (مثل «زدن مهر…»؛ ۱۴۰۵/۰۸/۱۸). زدنشان همچنان ممکن نیست.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<DesignerChoice> DesignerChoices(
+        ContractorInfo contractor, ContractorDirectory directory, OwnStampBook own)
+    {
+        if (Status.License is not { CanDraw: true } license) return [];
+        var kind = license.DesignerKind;
+        bool Licensed(EmbeddedImage image) => license.AllowsStamp(StampHash.Of(image), kind);
+
+        IEnumerable<DesignerChoice> all = kind == StampKind.Company
+            ? directory.Companies.Prepend(contractor)
+                .Where(c => !c.Stamp.IsEmpty)
+                .Select(c => new DesignerChoice(kind, c.Stamp,
+                    CompanyLabel(c), ReferenceEquals(c, contractor) ? null : c, null, null, Licensed(c.Stamp)))
+                .Concat(own.Of(kind).Where(o => !o.Image.IsEmpty)
+                    .Select(o => new DesignerChoice(kind, o.Image, o.Label ?? "مهر شرکت", null, null, null,
+                                                    Licensed(o.Image))))
+            : own.Of(kind).Where(o => !o.Image.IsEmpty)
+                .Select(o => new DesignerChoice(kind, o.Image,
+                    Trimmed(o.InspectorName) ?? o.Label ?? "مهر بازرس", null,
+                    Trimmed(o.InspectorName), Trimmed(o.InspectorCode), Licensed(o.Image)));
+
+        // OrderBy پایدار است: ترتیب هر گروه همان می‌ماند، فقط مهرهای لایسنس جلو می‌آیند.
+        return [.. all.DistinctBy(c => StampHash.Of(c.Image)).OrderBy(c => c.Licensed ? 0 : 1)];
+    }
+
+    private static string CompanyLabel(ContractorInfo c) =>
+        Trimmed(c.CompanyName) is { } name
+            ? Trimmed(c.CompanyCode) is { } code ? $"{name} (کد {code})" : name
+            : Trimmed(c.CompanyCode) ?? "شرکت";
+
+    /// <summary>
+    /// تذکرهای ثبت که جلوی کار را نمی‌گیرند — وقتی هیچ مهر طراحی در لایسنس برای انتخاب نیست.
+    /// </summary>
+    public IReadOnlyList<string> RegistrationNotes(
+        ContractorInfo contractor, OwnStampBook own, IReadOnlyList<DesignerChoice> choices)
+    {
+        if (Status.License is not { } license || choices.Any(c => c.Licensed)) return [];
+        var company = own.Of(StampKind.Company).FirstOrDefault()?.Image ?? contractor.Stamp;
+        var inspector = own.Of(StampKind.Inspector).FirstOrDefault()?.Image;
+        return LicensePolicy.RegistrationNotes(license, company, inspector);
+    }
+
+    private static string? Trimmed(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>
+    /// ثبت نقشه با مهر طراحِ انتخاب‌شده (شرکت، یا بازرسی که خودش طراحی می‌کند) — یک توکن.
+    /// بی‌انتخاب (هیچ مهری در لایسنس نیست) نقشه بی‌مهر طراح ثبت و مهر بعداً زده می‌شود.
+    /// </summary>
+    /// <remarks>
+    /// موقعیت و کروکی هم زیر مُهر ثبت می‌روند. مهرهای دیگر جدا و پس از ثبت زده
+    /// می‌شوند (<see cref="Endorse"/>) — برای همین مشتری رایگان، چون توکن این نقشه را داده.
+    /// <para>
+    /// ثبت بازرس: مهر و نام و کدش همین‌جا روی سند می‌نشینند — نام و کدِ خود مهر، وگرنه
+    /// «مشخصات پروژه». مهر شرکت را شرکت مجری بعداً با لایسنس خودش می‌زند.
+    /// </para>
     /// </remarks>
     /// <exception cref="LicenseException">ثبت ممکن نشد؛ پیام دلیلش را می‌گوید.</exception>
-    public DrawingRegistration Register(ProjectMetadata meta, ContractorInfo contractor, GasNetwork network)
+    public DrawingRegistration Register(ProjectMetadata meta, GasNetwork network, DesignerChoice? choice)
     {
+        if (choice is { Licensed: false }) choice = null;   // مهر خاکستری = ثبت بی‌مهر طراح
+        bool inspector = choice is { Kind: StampKind.Inspector };
+        string? name = inspector ? choice!.InspectorName ?? Trimmed(meta.InspectorName) : null;
+        string? code = inspector ? choice!.InspectorCode ?? Trimmed(meta.InspectorCode) : null;
+
         var reg = _authority.Register(new RegistrationRequest(
-            meta.DrawingNumber, meta.OwnerAddress, meta.Location, meta.SiteSketch, contractor.Stamp, network),
+            meta.DrawingNumber, meta.OwnerAddress, meta.Location, meta.SiteSketch,
+            choice is { Kind: StampKind.Company } ? choice.Image : null, network,
+            inspector ? choice!.Image : null,
+            inspector ? StampEndorsement.InspectorDetails(name, code) : null),
             DateTime.UtcNow);
+
+        if (inspector && reg.EndorsementOf(StampKind.Inspector) is not null)
+        {
+            meta.InspectorStamp = choice!.Image.Copy();
+            meta.InspectorName = name;
+            meta.InspectorCode = code;
+        }
 
         Log.Information("Drawing registered: {Number} ({Id}), {Remaining} left",
                         reg.DrawingNumber, reg.RegistrationId, Status.Remaining);
@@ -256,17 +341,19 @@ internal sealed class LicenseService
         foreach (var company in directory.Companies.Prepend(current))
             Add(company.Stamp, StampKind.Company, company.CompanyName ?? company.CompanyCode ?? "");
 
-        foreach (var stamp in own.Stamps)
+        // اتحادیه فقط یک مهر دارد (کارفرما، ۱۴۰۵/۰۸/۱۶)؛ شرکت و بازرس هر چند تا.
+        foreach (var stamp in own.Stamps.Where(o => o.Kind != StampKind.Union).Concat(own.Of(StampKind.Union).Take(1)))
             Add(stamp.Image, stamp.Kind, stamp.Label ?? stamp.InspectorName);
 
         return [.. stamps.DistinctBy(s => (s.Kind, s.Sha256))];
     }
 
     /// <summary>
-    /// آیا بارگذاری مهر این نوع در این رایانه مجاز است؟ بی‌لایسنس آری (برای ساخت
-    /// درخواست)، با لایسنس فقط اگر نقشش را دارد.
+    /// آیا لایسنس نصب‌شده نقش این مهر را دارد؟ بی‌لایسنس آری. بارگذاری مهر همیشه آزاد
+    /// است — مهر نقش تازه با درخواست بعدی (تمدید) فرستاده می‌شود؛ <i>زدنش</i> فقط با
+    /// نقش و مهرِ ثبت‌شده در لایسنس ممکن است.
     /// </summary>
-    public bool MayUpload(StampKind kind) =>
+    public bool LicenseHasRoleOf(StampKind kind) =>
         Status.License is not { } license || license.HasRole(kind);
 
     /// <summary>یک سطر خلاصه برای نوار وضعیت، به زبان جاری رابط.</summary>
@@ -308,3 +395,18 @@ internal sealed class LicenseService
             $"{pc.GetYear(local)}/{pc.GetMonth(local):00}/{pc.GetDayOfMonth(local):00}");
     }
 }
+
+/// <summary>
+/// یکی از مهرهایی که طراح می‌تواند نقشه را با آن ثبت کند.
+/// </summary>
+/// <param name="Company">
+/// شرکتِ دفترچه که مشخصاتش (نام، کد، مدیرعامل…) همراه این مهر روی برگه می‌آید؛
+/// <c>null</c> = مشخصات مجری جاری.
+/// </param>
+/// <param name="Licensed">
+/// در لایسنس هست و می‌شود با آن ثبت کرد؛ false = بارگذاری شده ولی هنوز با درخواست تمدید
+/// به لایسنس نیامده — فقط برای نمایش خاکستری.
+/// </param>
+public sealed record DesignerChoice(
+    StampKind Kind, EmbeddedImage Image, string Label, ContractorInfo? Company,
+    string? InspectorName, string? InspectorCode, bool Licensed = true);

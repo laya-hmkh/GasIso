@@ -29,7 +29,7 @@
   "Menu.Help.Logs": "Log Folder",
   "Menu.Help.About": "About…",
   "About.Title": "About GasISO",
-  "About.Product": "GasISO — gas piping isometric drafting",
+  "About.Product": "GasISO — Gas Piping Isometric Drafting",
   "About.Version": "Version {0}",
   "About.Owner": "Software owner: Eng. Hamehkhani",
   "About.Phone": "Phone: 09188301699",
@@ -113,7 +113,7 @@
   "Hint.Select": "Click: select a node or pipe  ·  Delete: remove",
   "Hint.Pipe": "Click: start and continue  ·  Right-click or Esc: end the chain",
   "Window.Title": "GasISO — Gas Isometric Drafting",
-  "Doc.Untitled": "Untitled drawing",
+  "Doc.Untitled": "Untitled",
   "Dialog.Ok": "OK",
   "Dialog.Cancel": "Cancel",
   "Dialog.Save": "Save",
@@ -161,6 +161,6 @@
   "License.Stamps": "stamps: {0}",
   "License.ReadOnly.Received": "This drawing was registered by “{0}” — the drawing is locked; you can only apply the {1} stamp (Details › Apply stamp).",
   "License.ReadOnly.ReceivedViewOnly": "This drawing was registered by “{0}” — view and print only.",
-  "License.ReadOnly.NoCompany": "Your license has no “company” role (roles: {0}) — drawing and registering are not possible; open the drawings sent to you and apply your stamp.",
+  "License.ReadOnly.NoCompany": "Your license has neither the “company” nor the “inspector” role (roles: {0}) — drawing and registering are not possible; open the drawings sent to you and apply your stamp.",
   "Status.Stamped": "{0} stamp applied and the file saved — {1} tokens left."
 }

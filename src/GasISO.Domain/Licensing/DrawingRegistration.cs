@@ -54,6 +54,17 @@ public sealed class DrawingRegistration
 
     public DrawingBaseline Baseline { get; init; } = new();
 
+    /// <summary>
+    /// ثبت بی‌مهر طراح انجام شد (مهر نبود یا در لایسنس نبود — ۱۴۰۵/۰۸/۱۵)؛ مهرش را
+    /// ثبت‌کننده بعداً می‌زند.
+    /// </summary>
+    /// <remarks>
+    /// زیر مُهر است: بی‌آن، پاک کردن رکورد مهر طراح از فایل همان ثبت بی‌مهر به نظر
+    /// می‌رسید و مهر زده‌شده عوض‌شدنی می‌شد. فقط وقتی <c>true</c> است در محتوای مُهر
+    /// می‌آید، تا مُهر ثبت‌های پیشین دست نخورد.
+    /// </remarks>
+    public bool RegisteredUnstamped { get; init; }
+
     /// <summary>مُهر ضد دستکاری روی همه‌ی فیلدهای بالا.</summary>
     public string Seal { get; set; } = "";
 
@@ -84,20 +95,36 @@ public sealed class DrawingRegistration
     /// عدد اعشاری را با کوتاه‌ترین نمایش بازگشت‌پذیر می‌نویسد، پس خواندن و نوشتن
     /// دوباره‌ی فایل همان بایت‌ها را می‌سازد.
     /// </remarks>
-    public byte[] SealedContent() => JsonSerializer.SerializeToUtf8Bytes(new
-    {
-        RegistrationId,
-        LicenseId,
-        CustomerId,
-        CustomerName,
-        DrawingNumber,
-        OwnerAddress,
-        Latitude,
-        Longitude,
-        SketchSha256,
-        RegisteredAtUtc,
-        Baseline
-    }, CanonicalOptions);
+    public byte[] SealedContent() => RegisteredUnstamped
+        ? JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            RegistrationId,
+            LicenseId,
+            CustomerId,
+            CustomerName,
+            DrawingNumber,
+            OwnerAddress,
+            Latitude,
+            Longitude,
+            SketchSha256,
+            RegisteredAtUtc,
+            Baseline,
+            RegisteredUnstamped
+        }, CanonicalOptions)
+        : JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            RegistrationId,
+            LicenseId,
+            CustomerId,
+            CustomerName,
+            DrawingNumber,
+            OwnerAddress,
+            Latitude,
+            Longitude,
+            SketchSha256,
+            RegisteredAtUtc,
+            Baseline
+        }, CanonicalOptions);
 
     public string ComputeSeal(byte[] key) => SealMath.Compute(key, SealedContent());
 

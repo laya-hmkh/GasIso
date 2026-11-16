@@ -1205,13 +1205,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void OnContractorForm(object sender, RoutedEventArgs e)
     {
-        // مهر شرکت فقط با نقش «شرکت» (یا پیش از نصب لایسنس، برای ساخت درخواست).
-        string? stampLock = _license.MayUpload(StampKind.Company)
-            ? null
-            : "لایسنس شما نقش «شرکت» ندارد و مهر شرکت را نمی‌توانید بارگذاری یا عوض کنید.";
+        // بارگذاری مهر شرکت همیشه آزاد است — بی‌نقش شرکت با درخواست بعدی (تمدید)
+        // فرستاده می‌شود. زدنش روی نقشه فقط با نقش و مهرِ ثبت‌شده در لایسنس است.
         var dialog = new ContractorDialog(_contractor, _contractorDirectory,
-                                          frozenSince: _metadata.Registration?.RegisteredAtUtc,
-                                          stampLock: stampLock) { Owner = this };
+                                          frozenSince: _metadata.Registration?.RegisteredAtUtc) { Owner = this };
         bool confirmed = dialog.ShowDialog() == true;
 
         // دفترچه در هر حال نوشته می‌شود: «حذف شرکت» تأیید جداگانه‌ی خودش را
@@ -1287,7 +1284,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ResizeNetwork();
         double demand = DrawingSummary.Build(_network, _metadata).TotalDemand;
 
-        var dialog = new ProjectDialog(_metadata, demand, _readOnlyReason) { Owner = this };
+        bool inspector = _license.Status.License?.HasRole(LicenseRole.Inspector) == true;
+        var dialog = new ProjectDialog(_metadata, demand, _readOnlyReason, inspectorRole: inspector,
+                                       approvalOnly: inspector && _license.LicenseAllowsEditing &&
+                                                     _license.Classify(_metadata) == DrawingLicenseState.Received)
+                     { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         // اطلاعات پروژه بخشی از سند است، پس تغییرش سند را ذخیره‌نشده می‌کند.
@@ -1399,16 +1400,19 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             if (pdf)
                 _exporter.ExportPdf(dialog.FileName, _network, summary, _metadata, contractor,
-                                    _plan, _engine?.Table);
+                                    _plan, _engine?.Table, consumers: _consumers);
             else
                 _exporter.ExportImage(dialog.FileName, _network, summary, _metadata, contractor,
-                                      _plan, _engine?.Table);
+                                      _plan, _engine?.Table, consumers: _consumers);
 
             Log.Information("Exported {Kind} {Path} (drawing {Number}, change {Change}%)",
                             pdf ? "PDF" : "image", dialog.FileName, _metadata.DrawingNumber,
                             decision.Change?.Percent ?? 0);
+            // خروجی تصویری صفحه‌ی دوم (فرم بازرسی) را در فایل جداگانه‌ای کنار اولی می‌نویسد.
             StatusText = Loc.T(pdf ? "Status.ExportedPdf" : "Status.ExportedImage",
-                               Path.GetFileName(dialog.FileName));
+                               pdf ? Path.GetFileName(dialog.FileName)
+                                   : Path.GetFileName(dialog.FileName) + " + " +
+                                     Path.GetFileName(SheetExporter.SecondPagePath(dialog.FileName)));
             OfferToOpen(dialog.FileName);
         }
         catch (ExportException ex)
@@ -1440,13 +1444,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (!Save(asNew: true)) return false;
         }
 
-        var problems = _license.RegistrationProblems(_metadata, _contractor, _network);
+        var problems = _license.RegistrationProblems(_metadata, _network);
         if (problems.Count == 0) return true;
 
         Msg.Show(
             "این نقشه هنوز آماده‌ی ثبت نیست:\n\n• " + string.Join("\n• ", problems) +
-            "\n\nشماره‌ی نقشه و آدرس ملک در «مشخصات ‹ مشخصات پروژه» و مهرها در " +
-            "«مشخصات ‹ مشخصات مجری» وارد می‌شوند.",
+            "\n\nشماره‌ی نقشه و آدرس ملک در «مشخصات ‹ مشخصات پروژه» وارد می‌شوند.",
             "ثبت نقشه", MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }
@@ -1457,8 +1460,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool CompleteRegistration()
     {
         var status = _license.Status;
-        var confirm = new RegisterDialog(_metadata, _contractor, status.Remaining, status.Quota) { Owner = this };
+        var choices = _license.DesignerChoices(_contractor, _contractorDirectory, _ownStamps);
+        var confirm = new RegisterDialog(_metadata, _contractor, status.Remaining, status.Quota,
+                                         status.License?.DesignerKind ?? StampKind.Company, choices,
+                                         _license.RegistrationNotes(_contractor, _ownStamps, choices))
+                      { Owner = this };
         if (confirm.ShowDialog() != true) return false;
+        var designer = confirm.Choice;
 
         // مهر بازرس و اتحادیه‌ی بی‌رکورد روی سند (از فایل‌های پیش از نقش‌ها) پس از
         // ثبت «دستکاری» شمرده می‌شد؛ کنار گذاشته می‌شوند و مهر بازرس، اگر لایسنس
@@ -1471,7 +1479,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         DrawingRegistration registration;
         try
         {
-            registration = _license.Register(_metadata, _contractor, _network);
+            registration = _license.Register(_metadata, _network, designer);
         }
         catch (LicenseException ex)
         {
@@ -1487,7 +1495,16 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _metadata.Registration = registration;
         _metadata.DrawingNumber = registration.DrawingNumber;
         _metadata.OwnerAddress = registration.OwnerAddress;
-        _metadata.Contractor = _contractor.Snapshot();
+        // شرکتِ برگزیده از دفترچه، مشخصات خودش را روی برگه می‌آورد (کسی که برای چند
+        // شرکت نقشه می‌کشد)؛ وگرنه مشخصات مجری جاری.
+        _metadata.Contractor = (designer?.Company ?? _contractor).Snapshot();
+        // روی سند فقط همان مهر شرکتی می‌ماند که رکورد ثبت دارد. ثبت بازرس یا ثبت بی‌مهر:
+        // مهر شرکت روی سند نمی‌ماند — رکوردی ندارد و سند را «دستکاری‌شده» نشان می‌داد؛
+        // بعداً با «زدن مهر…» زده می‌شود.
+        _metadata.Contractor.Stamp = registration.EndorsementOf(StampKind.Company) is not null &&
+                                     designer is { Kind: StampKind.Company } d
+            ? d.Image.Copy()
+            : new EmbeddedImage();
         _metadata.DrawingNumberLocked = true;
         _metadata.LocationLocked = true;
         MarkMetadataChanged();
@@ -1557,8 +1574,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // جدا کردن پیش از ذخیره، تا فایل تازه هرگز گواهی ثبتِ قدیمی را حمل نکند.
         var registration = _metadata.Registration;
         var frozen = _metadata.Contractor;
-        var (union, inspector, numberLocked) =
-            (_metadata.UnionStamp, _metadata.InspectorStamp, _metadata.DrawingNumberLocked);
+        var (union, inspector, numberLocked, inspections) =
+            (_metadata.UnionStamp, _metadata.InspectorStamp, _metadata.DrawingNumberLocked, _metadata.Inspections);
         _metadata.Registration = null;
         _metadata.Contractor = null;
         _metadata.DrawingNumber = null;
@@ -1567,6 +1584,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // موقعیت و کروکی همان ملک‌اند و قفل می‌مانند.
         _metadata.UnionStamp = new EmbeddedImage();
         _metadata.InspectorStamp = new EmbeddedImage();
+        // نوبت‌های بازرسی (صفحه‌ی دوم برگه) هم مال نقشه‌ی قبلی‌اند.
+        _metadata.Inspections = [];
         _metadata.CreatedUnderCustomer = _license.Status.License?.CustomerId;
         _currentPath = null;
 
@@ -1576,8 +1595,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _metadata.Registration = registration;
             _metadata.Contractor = frozen;
             _metadata.DrawingNumber = previousNumber;
-            (_metadata.UnionStamp, _metadata.InspectorStamp, _metadata.DrawingNumberLocked) =
-                (union, inspector, numberLocked);
+            (_metadata.UnionStamp, _metadata.InspectorStamp, _metadata.DrawingNumberLocked, _metadata.Inspections) =
+                (union, inspector, numberLocked, inspections);
             _currentPath = previousPath;
             UpdateLicenseState();
             return;
@@ -1648,12 +1667,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         string? why =
             !_license.LicenseAllowsEditing ? LicensePolicy.Describe(_license.Status.State)
             : _metadata.Registration is null
-                ? "این نقشه هنوز ثبت نشده است. مهر بازرس و اتحادیه روی نقشه‌ی ثبت‌شده زده می‌شود؛ " +
-                  "شرکت مجری با اولین خروجی آن را ثبت می‌کند."
+                ? "این نقشه هنوز ثبت نشده است. مهرها روی نقشه‌ی ثبت‌شده زده می‌شوند؛ " +
+                  "طراح (شرکت یا بازرس) با اولین خروجی آن را ثبت می‌کند."
             : _license.Classify(_metadata) == DrawingLicenseState.Unverified ? LicensePolicy.UnverifiedReason
             : _license.StampableKinds(_metadata).Count == 0
                 ? "مهری برای زدن نمانده است: یا مهر نقش‌های شما قبلاً روی این نقشه زده شده، " +
-                  $"یا لایسنس شما نقش بازرس یا اتحادیه ندارد (نقش‌ها: {StampRoles.Describe(_license.Status.License!.Roles)})."
+                  $"یا لایسنس شما نقش لازم را ندارد (نقش‌ها: {StampRoles.Describe(_license.Status.License!.Roles)})."
             : null;
         if (why is not null)
         {
@@ -1661,7 +1680,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        var dialog = new StampDialog(_license, _metadata, _ownStamps, SaveOwnStamps) { Owner = this };
+        var dialog = new StampDialog(_license, _metadata, _ownStamps, SaveOwnStamps,
+                                     _contractor, _contractorDirectory) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Stamp is not { } stamp) return;
 
         try

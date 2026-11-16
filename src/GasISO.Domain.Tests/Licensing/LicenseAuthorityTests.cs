@@ -205,8 +205,9 @@ public class LicenseAuthorityTests
         Assert.False(authority.IsNumberRegistered(null));
     }
 
+    /// <summary>شماره و آدرس لازم‌اند؛ نبودِ مهر جلوی ثبت را نمی‌گیرد (۱۴۰۵/۰۸/۱۵).</summary>
     [Fact]
-    public void RegistrationRequires_NumberAddressAndStamp()
+    public void RegistrationRequires_NumberAndAddress_ButNotAStamp()
     {
         using var f = new LicenseFixture();
         var authority = f.Installed();
@@ -217,30 +218,96 @@ public class LicenseAuthorityTests
 
         Assert.Contains("شماره‌ی نقشه", ex.Message);
         Assert.Contains("آدرس ملک", ex.Message);
-        Assert.Contains("مهر و امضای شرکت", ex.Message);
+        Assert.DoesNotContain("مهر", ex.Message);
         Assert.Equal(50, authority.Status.Remaining);
+
+        var reg = authority.Register(new RegistrationRequest("N-1", "آدرس", null, null, null, net), T0.AddHours(1));
+        Assert.True(reg.RegisteredUnstamped);
+        Assert.Empty(reg.Endorsements);
+        Assert.Equal(49, authority.Status.Remaining);
     }
 
     /// <summary>
-    /// لایسنس شرکت «الف» با مهر شرکت «ب» برگه نمی‌دهد — قلب قاعده‌ی ثبت مهر در لایسنس.
+    /// لایسنس شرکت «الف» مهر شرکت «ب» را نمی‌زند — قلب قاعده‌ی ثبت مهر در لایسنس.
+    /// ثبت انجام می‌شود ولی بی‌مهر، و تذکرش گفته می‌شود.
     /// </summary>
     [Fact]
-    public void UnlicensedCompanyStamp_IsRefused()
+    public void UnlicensedCompanyStamp_IsNotApplied_ButTheDrawingRegisters()
     {
         using var f = new LicenseFixture();
         var authority = f.Installed();
         var otherCompany = EmbeddedImage.FromBytes([42, 42, 42], "other.png");
 
-        var ex = Assert.Throws<LicenseException>(() => authority.Register(
+        var reg = authority.Register(
             new RegistrationRequest("N-1", "آدرس", null, null, otherCompany, LicenseFixture.Network()),
-            T0.AddHours(1)));
+            T0.AddHours(1));
 
-        Assert.Contains("در لایسنس شما ثبت نشده", ex.Message);
+        Assert.Null(reg.EndorsementOf(StampKind.Company));
+        Assert.Contains("در لایسنس شما ثبت نشده",
+            Assert.Single(LicensePolicy.RegistrationNotes(authority.Status.License!, otherCompany, null)));
+        Assert.Empty(LicensePolicy.RegistrationNotes(authority.Status.License!, f.CompanyStamp, null));
+
+        // مهر بیگانه را نه حالا و نه بعداً نمی‌شود زد.
+        Assert.Contains("در لایسنس", Assert.Throws<LicenseException>(() =>
+            authority.Endorse(reg, StampKind.Company, otherCompany, null, T0.AddDays(1))).Message);
     }
 
-    /// <summary>کشیدن و ثبت نقشه فقط با نقش شرکت.</summary>
+    /// <summary>
+    /// ثبت بی‌مهر، بعد زدن مهر شرکت — رایگان، چون توکن این نقشه داده شده؛ نقشه سالم می‌ماند.
+    /// </summary>
     [Fact]
-    public void WithoutTheCompanyRole_NothingCanBeRegistered()
+    public void AnUnstampedRegistration_GetsItsStampLater_ForFree()
+    {
+        using var f = new LicenseFixture();
+        var authority = f.Installed();
+        var reg = authority.Register(
+            new RegistrationRequest("N-1", "آدرس", null, null, null, LicenseFixture.Network()), T0.AddHours(1));
+        var bare = new DrawingIdentity(reg.DrawingNumber, reg.OwnerAddress, null, null, null, null, null, null);
+        Assert.Equal(DrawingLicenseState.Registered, authority.Classify(reg, f.CustomerId, bare));
+
+        Assert.False(authority.EndorsementCostsToken(reg));
+        reg.Endorsements.Add(authority.Endorse(reg, StampKind.Company, f.CompanyStamp, null, T0.AddDays(1)));
+
+        Assert.Equal(DrawingLicenseState.Registered, authority.Classify(reg, f.CustomerId, f.Identity(reg)));
+        Assert.Equal(1, authority.Status.Used);
+    }
+
+    /// <summary>
+    /// «ثبت بی‌مهر» زیر مُهر ثبت است: کسی که رکورد مهر طراح را پاک کند نمی‌تواند وانمود
+    /// کند نقشه بی‌مهر ثبت شده بود، و برعکس.
+    /// </summary>
+    [Fact]
+    public void TheUnstampedFlag_CannotBeForged()
+    {
+        using var f = new LicenseFixture();
+        var authority = f.Installed();
+        var reg = authority.Register(
+            new RegistrationRequest("N-1", "آدرس", null, null, null, LicenseFixture.Network()), T0.AddHours(1));
+        var forged = new DrawingRegistration
+        {
+            RegistrationId = reg.RegistrationId, LicenseId = reg.LicenseId, CustomerId = reg.CustomerId,
+            CustomerName = reg.CustomerName, DrawingNumber = reg.DrawingNumber, OwnerAddress = reg.OwnerAddress,
+            SketchSha256 = reg.SketchSha256, RegisteredAtUtc = reg.RegisteredAtUtc, Baseline = reg.Baseline,
+            RegisteredUnstamped = false, Seal = reg.Seal
+        };
+        var bare = new DrawingIdentity(reg.DrawingNumber, reg.OwnerAddress, null, null, null, null, null, null);
+        Assert.Equal(DrawingLicenseState.Unverified, authority.Classify(forged, f.CustomerId, bare));
+    }
+
+    /// <summary>ثبت‌های پیش از این قاعده (بی‌پرچم) مُهرشان دست نخورده است.</summary>
+    [Fact]
+    public void AStampedRegistration_SealsLikeBefore()
+    {
+        using var f = new LicenseFixture();
+        var reg = f.Installed().Register(f.Request(LicenseFixture.Network()), T0.AddHours(1));
+        Assert.False(reg.RegisteredUnstamped);
+        Assert.DoesNotContain("registeredUnstamped",
+            System.Text.Encoding.UTF8.GetString(reg.SealedContent()), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>کشیدن و ثبت نقشه فقط با نقش طراح — شرکت یا بازرس؛ اتحادیه نه.</summary>
+    [Fact]
+    public void WithoutADesignerRole_NothingCanBeRegistered()
     {
         using var f = new LicenseFixture();
         var authority = f.Installed(f.NewLicense(roles: LicenseRole.Union));
@@ -248,7 +315,7 @@ public class LicenseAuthorityTests
         var ex = Assert.Throws<LicenseException>(() =>
             authority.Register(f.Request(LicenseFixture.Network()), T0.AddHours(1)));
 
-        Assert.Contains("نقش «شرکت» ندارد", ex.Message);
+        Assert.Contains("نقش «شرکت» یا «بازرس» ندارد", ex.Message);
         Assert.Equal(50, authority.Status.Remaining);
     }
 

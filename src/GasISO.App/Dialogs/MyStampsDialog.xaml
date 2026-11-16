@@ -9,8 +9,12 @@
         FontFamily="{DynamicResource AppFont}">
   <DockPanel Margin="16">
 
-    <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,10"
-               Text="مهر بازرس و مهر اتحادیه‌ی این رایانه. همراه «فایل درخواست» برای صاحب نرم‌افزار می‌روند و پس از صدور لایسنس، با «مشخصات ‹ زدن مهر…» روی نقشه‌های ثبت‌شده زده می‌شوند. مهر شرکت در «مشخصات مجری» است." />
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock TextWrapping="Wrap" Foreground="#555"
+                 Text="مهر شرکت، بازرس و اتحادیه‌ی این رایانه — از شرکت و بازرس هر چند مهر (برای کسی که برای چند شرکت یا چند بازرس کار می‌کند)، از اتحادیه یک مهر. همراه «فایل درخواست» برای صاحب نرم‌افزار می‌روند و پس از صدور لایسنس، روی نقشه‌ها زده می‌شوند. مهر نقشی را که لایسنس فعلی ندارد هم می‌توانید بارگذاری کنید تا با درخواست تمدید فرستاده شود." />
+      <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="#555"
+                 Text="مهر شرکتی که قبلاً در «مشخصات ‹ مشخصات مجری» گذاشته‌اید همان‌جا می‌ماند و کار می‌کند؛ لازم نیست اینجا تکرارش کنید." />
+    </StackPanel>
 
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
       <Button x:Name="OkButton" Content="ذخیره" Width="90" Padding="6" IsDefault="True" Click="OnOk" />
@@ -39,9 +43,9 @@
         <TextBox x:Name="LabelBox" Padding="4" TextChanged="OnFieldChanged" />
 
         <StackPanel x:Name="InspectorFields">
-          <TextBlock Text="نام بازرس (روی برگه چاپ می‌شود)" Margin="0,10,0,3" />
+          <TextBlock Text="نام بازرس (اختیاری — روی برگه چاپ می‌شود)" Margin="0,10,0,3" />
           <TextBox x:Name="InspectorNameBox" Padding="4" TextChanged="OnFieldChanged" />
-          <TextBlock Text="کد بازرس" Margin="0,10,0,3" />
+          <TextBlock Text="کد بازرس (اختیاری)" Margin="0,10,0,3" />
           <TextBox x:Name="InspectorCodeBox" Padding="4" TextChanged="OnFieldChanged" />
         </StackPanel>
 

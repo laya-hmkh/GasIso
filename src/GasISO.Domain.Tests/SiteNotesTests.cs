@@ -105,8 +105,8 @@ public class SiteNotesTests
 
         string filled = SiteNotes.Fill(note, SummaryWithLength(4), new ProjectMetadata());
 
-        Assert.StartsWith("۴- متراژ کل لوله کشی", filled);
-        Assert.EndsWith("متر مربع می باشد.", filled);
+        Assert.StartsWith("۵- متراژ کل لوله کشی", filled);
+        Assert.EndsWith("متر می باشد.", filled);
     }
 
     [Fact]
@@ -171,19 +171,39 @@ public class SiteNotesTests
     // ==================== متن دست‌نخورده ====================
 
     /// <summary>
-    /// متن عیناً از <c>Guide/یادداشت .xlsx</c> است و اصلاحش تصمیم کاربر است.
+    /// متن عیناً از برگه‌ی نمونه‌ی کارفرماست (<c>new-appeariance</c>، ۱۴۰۵/۰۸/۲۵) و
+    /// اصلاحش تصمیم کاربر است.
     /// </summary>
     /// <remarks>
-    /// بند ۴ در فایل اصلی «متر مربع» نوشته در حالی که متراژ لوله طول است نه
-    /// مساحت. عمداً دست‌نخورده مانده؛ این تست جلوی «اصلاح» سرخودانه را می‌گیرد.
+    /// تا پیش از نمونه، بند متراژ «متر مربع» بود چون فایل اصلی همین را نوشته بود؛
+    /// نمونه‌ی کارفرما «متر» نوشته. این تست جلوی «اصلاح» سرخودانه را می‌گیرد.
     /// </remarks>
     [Fact]
     public void SourceWording_IsPreservedVerbatim()
     {
         var note = SiteNotes.After.First(n => n.Blank == NoteBlank.TotalLengthM);
 
-        Assert.Equal("۴- متراژ کل لوله کشی {0} متر مربع می باشد.", note.Text);
-        Assert.Equal("۳- علمک شرکت ملی گاز", SiteNotes.ServiceLineLead);
+        Assert.Equal("۵- متراژ کل لوله کشی {0} متر می باشد.", note.Text);
+        Assert.Equal("۴- علمک شرکت ملی گاز", SiteNotes.ServiceLineLead);
         Assert.Equal(["نصب گردیده", "نگردیده"], SiteNotes.ServiceLineOptions);
+    }
+
+    // ==================== بند ساختمان ====================
+
+    [Fact]
+    public void BuildingLine_FillsFloorsAndUnits()
+    {
+        string line = SiteNotes.BuildingLine(new ProjectMetadata { FloorCount = 3, UnitCount = 6 });
+
+        Assert.Equal("۳- ساختمان 3 طبقه 6 واحد است.", line);
+    }
+
+    [Fact]
+    public void BuildingLine_LeavesBlanksWhenUnknown()
+    {
+        string line = SiteNotes.BuildingLine(new ProjectMetadata());
+
+        Assert.StartsWith("۳- ساختمان", line);
+        Assert.Equal(2, line.Split(SiteNotes.EmptyBlank.Trim()).Length - 1);
     }
 }

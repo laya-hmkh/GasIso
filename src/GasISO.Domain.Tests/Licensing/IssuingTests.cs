@@ -48,15 +48,42 @@ public class IssuingTests : IDisposable
         Assert.Equal(LicenseRole.Union, LicenseCodec.Read(_f.Sign(license), _f.PublicKey).Roles);
     }
 
+    /// <summary>نقش بی‌مهر صادر می‌شود (۱۴۰۵/۰۸/۱۵) — مهرش با تمدید می‌آید.</summary>
     [Fact]
-    public void Build_RefusesARoleWhoseStampIsNotInTheRequest()
+    public void Build_AcceptsARoleWhoseStampIsNotInTheRequest()
     {
         var request = Request();
         request.Stamps.RemoveAll(s => s.Kind == StampKind.Inspector);
 
-        var ex = Assert.Throws<LicenseException>(() =>
-            Issuer.Build(request, Spec(LicenseRole.Company | LicenseRole.Inspector, request), T0));
-        Assert.Contains("بازرس", ex.Message);
+        var license = Issuer.Build(request, Spec(LicenseRole.Company | LicenseRole.Inspector, request), T0);
+        var read = LicenseCodec.Read(_f.Sign(license), _f.PublicKey);
+        Assert.True(read.HasRole(LicenseRole.Inspector));
+        Assert.Empty(read.StampsOf(StampKind.Inspector));
+    }
+
+    /// <summary>
+    /// کسی که برای چند شرکت و چند بازرس کار می‌کند: همه‌ی مهرهایشان در لایسنس؛
+    /// اتحادیه فقط یکی (کارفرما، ۱۴۰۵/۰۸/۱۶).
+    /// </summary>
+    [Fact]
+    public void Build_TakesManyCompanyAndInspectorStamps_ButOneUnionStamp()
+    {
+        var request = Request(LicenseRole.Company | LicenseRole.Inspector | LicenseRole.Union);
+        request.Stamps.Add(new(new string('a', 64), StampKind.Company, "شرکت دوم"));
+        request.Stamps.Add(new(new string('b', 64), StampKind.Inspector, "بازرس دوم"));
+        request.Stamps.Add(new(new string('c', 64), StampKind.Union, "اتحادیه‌ی دوم"));
+        var all = LicenseRole.Company | LicenseRole.Inspector | LicenseRole.Union;
+
+        var spec = Spec(all, request);
+        Assert.Single(spec.Stamps, s => s.Kind == StampKind.Union);
+
+        var license = Issuer.Build(request, spec, T0);
+        Assert.Equal(2, license.StampsOf(StampKind.Company).Count());
+        Assert.Equal(2, license.StampsOf(StampKind.Inspector).Count());
+        Assert.Single(license.StampsOf(StampKind.Union));
+
+        Assert.Contains("اتحادیه فقط یک مهر", Assert.Throws<LicenseException>(() =>
+            Issuer.Build(request, spec with { Stamps = request.Stamps }, T0)).Message);
     }
 
     [Theory]

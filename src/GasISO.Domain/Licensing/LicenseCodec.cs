@@ -206,8 +206,8 @@ public static class LicenseCodec
             var kind = StampRoles.KindOf(role);
             bool has = license.HasRole(role);
             bool stamps = license.Stamps.Any(s => s.Kind == kind);
-            if (has && !stamps)
-                throw new LicenseException($"لایسنس نقش «{StampRoles.Name(role)}» دارد ولی هیچ مهری برای آن ندارد.");
+            // نقش بی‌مهر مجاز است (۱۴۰۵/۰۸/۱۵): کار می‌کند ولی مهر آن نقش روی برگه نمی‌نشیند
+            // تا مهرش با تمدید به لایسنس بیاید.
             if (!has && stamps)
                 throw new LicenseException($"لایسنس مهر «{StampRoles.Name(role)}» دارد ولی نقشش را ندارد.");
         }

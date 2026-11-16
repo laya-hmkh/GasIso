@@ -7,7 +7,7 @@ namespace GasISO.LicenseStudio;
 /// <summary>پیام‌های راست‌به‌چپ.</summary>
 internal static class Ui
 {
-    private const string Title = "صدور لایسنس GasISO";
+    private const string Title = "GasISO License Issuer";
     private const MessageBoxOptions Rtl = MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign;
 
     public static void Info(string text) =>

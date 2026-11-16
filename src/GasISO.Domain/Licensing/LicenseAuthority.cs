@@ -35,8 +35,9 @@ public interface ILicenseStore
 
 /// <summary>آنچه برای ثبت یک نقشه (مصرف یک توکن) لازم است.</summary>
 /// <remarks>
-/// ثبت فقط مهر شرکت را می‌زند. مهر بازرس و اتحادیه پس از ثبت با
-/// <see cref="ILicenseAuthority.Endorse"/> زده می‌شوند — چه همان شرکت نقشش را داشته
+/// ثبت فقط مهر طراح را می‌زند (<see cref="License.DesignerKind"/>): مهر شرکت، یا اگر
+/// لایسنس نقش شرکت ندارد، مهر بازرسِ طراح با نام و کدش. مهرهای دیگر پس از ثبت با
+/// <see cref="ILicenseAuthority.Endorse"/> زده می‌شوند — چه همان مشتری نقشش را داشته
 /// باشد (رایگان، چون توکن این نقشه را داده) چه طرف دیگری که فایل را گرفته.
 /// </remarks>
 public sealed record RegistrationRequest(
@@ -45,7 +46,9 @@ public sealed record RegistrationRequest(
     SiteLocation? Location,
     EmbeddedImage? SiteSketch,
     EmbeddedImage? CompanyStamp,
-    GasNetwork Network);
+    GasNetwork Network,
+    EmbeddedImage? InspectorStamp = null,
+    string? InspectorDetails = null);
 
 /// <summary>
 /// آنچه پس از ثبت منجمد است، آن‌طور که الان در سند هست — هویت نقشه و تصویر هر مهر.
@@ -102,7 +105,7 @@ public interface ILicenseAuthority
     DrawingLicenseState Classify(
         DrawingRegistration? registration, Guid? createdUnderCustomer, DrawingIdentity current);
 
-    /// <summary>ثبت نقشه و مصرف یک توکن — فقط با نقش شرکت.</summary>
+    /// <summary>ثبت نقشه و مصرف یک توکن — با نقش شرکت یا بازرس (طراح).</summary>
     /// <exception cref="LicenseException">ثبت ممکن نیست؛ پیام دلیلش را می‌گوید.</exception>
     DrawingRegistration Register(RegistrationRequest request, DateTime nowUtc);
 
@@ -341,9 +344,12 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         if (registration.Endorsements.GroupBy(e => e.Kind).Any(g => g.Count() > 1))
             return false;
 
-        // مهر شرکت را خودِ ثبت‌کننده هنگام ثبت می‌زند؛ نقشه‌ی ثبت‌شده‌ی بی‌مهر شرکت نیست.
-        if (registration.EndorsementOf(StampKind.Company) is not { } company ||
-            company.CustomerId != registration.CustomerId)
+        // ثبت‌کننده هنگام ثبت مهر طراح را می‌زند — شرکت یا بازرس — مگر ثبت بی‌مهر بوده
+        // (زیر مُهر ثبت). پس پاک کردن رکورد مهر طراح از فایل گیر می‌افتد.
+        if (!registration.RegisteredUnstamped &&
+            !registration.Endorsements.Any(e =>
+                e.CustomerId == registration.CustomerId &&
+                e.Kind is StampKind.Company or StampKind.Inspector))
             return false;
 
         foreach (var kind in Enum.GetValues<StampKind>())
@@ -397,11 +403,11 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
             throw new LicenseException(LicensePolicy.Describe(status.State));
 
         if (!license.CanDraw)
-            throw new LicenseException(LicensePolicy.NoCompanyRole(license));
+            throw new LicenseException(LicensePolicy.NoDrawRole(license));
 
         var problems = LicensePolicy.RegistrationProblems(
             license, request.DrawingNumber, request.OwnerAddress,
-            request.CompanyStamp, request.Network);
+            request.CompanyStamp, request.Network, request.InspectorStamp, request.InspectorDetails);
         if (problems.Count > 0)
             throw new LicenseException(string.Join("\n", problems));
 
@@ -419,6 +425,9 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
                 "هر نقشه‌ی تازه شماره‌ی تازه‌ای از نظام مهندسی لازم دارد.");
 
         var location = request.Location is { HasValue: true } l ? l : null;
+        // مهر طراح فقط اگر بارگذاری شده و در لایسنس هست؛ وگرنه نقشه بی‌آن ثبت می‌شود
+        // و مهر بعداً با Endorse (رایگان، چون توکن این نقشه داده شده) زده می‌شود.
+        var designer = LicensePolicy.DesignerStamp(license, request.CompanyStamp, request.InspectorStamp);
         var registration = new DrawingRegistration
         {
             RegistrationId = Guid.NewGuid(),
@@ -431,11 +440,14 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
             Longitude = location?.Longitude,
             SketchSha256 = StampHash.Of(request.SiteSketch),
             RegisteredAtUtc = nowUtc,
-            Baseline = DrawingBaseline.Capture(request.Network)
+            Baseline = DrawingBaseline.Capture(request.Network),
+            RegisteredUnstamped = designer is null
         };
         registration.Seal = registration.ComputeSeal(SealKey(license.CustomerId));
-        registration.Endorsements.Add(NewEndorsement(
-            license, registration, StampKind.Company, StampHash.Of(request.CompanyStamp)!, null, nowUtc));
+        if (designer is { } d)
+            registration.Endorsements.Add(NewEndorsement(
+                license, registration, d.Kind, StampHash.Of(d.Image)!,
+                d.Kind == StampKind.Inspector ? request.InspectorDetails : null, nowUtc));
 
         // ترتیب نوشتن عمدی است: اول دفتر، بعد آینه. اگر برنامه میان این دو بسته
         // شود، دفتر یک ردیف از آینه جلوتر است — که سازگار شمرده می‌شود. ترتیب
@@ -474,9 +486,6 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
             throw new LicenseException(
                 "گواهی ثبت این نقشه معتبر نیست — فایل پس از ثبت دستکاری شده است.");
 
-        if (kind == StampKind.Company)
-            throw new LicenseException("مهر شرکت فقط هنگام ثبت نقشه زده می‌شود.");
-
         if (!license.HasRole(kind))
             throw new LicenseException(
                 $"لایسنس شما نقش «{StampRoles.Name(kind)}» ندارد و نمی‌توانید این مهر را بزنید.");
@@ -491,9 +500,6 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         if (!license.AllowsStamp(sha, kind))
             throw new LicenseException(
                 $"این مهر {StampRoles.Name(kind)} در لایسنس شما ثبت نشده است.");
-
-        if (kind == StampKind.Inspector && string.IsNullOrWhiteSpace(details?.Split('|')[0]))
-            throw new LicenseException("نام بازرس وارد نشده است.");
 
         var key = StateKey(license.CustomerId);
         var ledger = UsageLedger.Load(_store.ReadLedger(license.CustomerId), key);

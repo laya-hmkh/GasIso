@@ -10,5 +10,69 @@
       <Setter Property="FlowDirection" Value="RightToLeft" />
       <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
     </Style>
+    <!-- چک‌باکس راست‌به‌چپ: در پنجره‌ی راست‌به‌چپ، WPF کل چک‌باکس را آینه می‌کند و تیک
+         برعکس (✓ وارونه) دیده می‌شد. این قالب مربع را سمت راست و متن را سمت چپ می‌گذارد،
+         ولی خودِ تیک را چپ‌به‌راست می‌کشد تا همیشه ✔ باشد (گزارش کارفرما، ۱۴۰۵/۰۸/۱۸). -->
+    <Style TargetType="CheckBox">
+      <Setter Property="Padding" Value="6,0,0,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Background="Transparent" SnapsToDevicePixels="True">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <!-- تیک با Stretch=Uniform در حاشیه‌ی ثابت درون مربع جا می‌شود: در هر بزرگنمایی
+                   صفحه کادر را پر می‌کند و به لبه نمی‌خورد (۱۴۰۵/۰۸/۱۸). -->
+              <Border x:Name="Box" Width="16" Height="16" Margin="0,1"
+                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                      Background="White" BorderBrush="#707070" BorderThickness="1" CornerRadius="2">
+                <Grid FlowDirection="LeftToRight" Margin="1.5">
+                  <Path x:Name="Mark" Visibility="Collapsed" Stretch="Uniform"
+                        Data="M 0,5.4 L 3.7,9.2 L 10,0"
+                        Stroke="#1F1F1F" StrokeThickness="2"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                  <Rectangle x:Name="Partial" Visibility="Collapsed" Margin="1.5" Fill="#1F1F1F" />
+                </Grid>
+              </Border>
+              <ContentPresenter x:Name="Text" Grid.Column="1" Margin="{TemplateBinding Padding}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                RecognizesAccessKey="True" Focusable="False" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="{x:Null}">
+                <Setter TargetName="Partial" Property="Visibility" Value="Visible" />
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="#2E74B5" />
+                <Setter TargetName="Box" Property="Background" Value="#F3F9FF" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="#2E74B5" />
+                <Setter TargetName="Box" Property="BorderThickness" Value="1.5" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="#D9ECFF" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Box" Property="Background" Value="#F4F4F4" />
+                <Setter TargetName="Box" Property="BorderBrush" Value="#BCBCBC" />
+                <Setter TargetName="Mark" Property="Stroke" Value="#9A9A9A" />
+                <Setter TargetName="Partial" Property="Fill" Value="#9A9A9A" />
+                <Setter TargetName="Text" Property="Opacity" Value="0.55" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </Application.Resources>
 </Application>

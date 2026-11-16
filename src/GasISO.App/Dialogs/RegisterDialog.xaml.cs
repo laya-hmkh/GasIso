@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using GasISO.App.Licensing;
+using GasISO.Domain.Licensing;
 using GasISO.Domain.Model;
 
 namespace GasISO.App.Dialogs;
@@ -23,12 +25,25 @@ namespace GasISO.App.Dialogs;
 public partial class RegisterDialog : Window
 {
     private readonly string _number;
+    private readonly ContractorInfo _contractor;
+    private readonly string _stampName;
 
-    public RegisterDialog(ProjectMetadata meta, ContractorInfo contractor, int remaining, int quota)
+    /// <summary>مهری که کاربر برای این نقشه برگزید؛ <c>null</c> = ثبت بی‌مهر طراح.</summary>
+    public DesignerChoice? Choice { get; private set; }
+
+    /// <param name="designerKind">نقش طراح: شرکت، یا بازرسی که لایسنسش نقش شرکت ندارد.</param>
+    /// <param name="choices">
+    /// مهرهای طراح؛ آن‌ها که در لایسنس نیستند خاکستری و انتخاب‌نشدنی‌اند. اولین مهرِ لایسنس
+    /// پیش‌فرض است؛ بی‌مهرِ لایسنس = ثبت بی‌مهر طراح.
+    /// </param>
+    /// <param name="notes">تذکرهایی که جلوی ثبت را نمی‌گیرند (مهر نیست یا در لایسنس نیست).</param>
+    public RegisterDialog(ProjectMetadata meta, ContractorInfo contractor, int remaining, int quota,
+                          StampKind designerKind, IReadOnlyList<DesignerChoice> choices, IReadOnlyList<string> notes)
     {
         InitializeComponent();
 
         _number = (meta.DrawingNumber ?? "").Trim();
+        _contractor = contractor;
 
         Lead.Text =
             $"این نقشه برای اولین بار خروجی می‌گیرد و باید ثبت شود. یک توکن از " +
@@ -36,17 +51,87 @@ public partial class RegisterDialog : Window
 
         NumberText.Text = _number;
         AddressText.Text = meta.OwnerAddress?.Trim() ?? "—";
-        CompanyText.Text = string.IsNullOrWhiteSpace(contractor.CompanyName)
-            ? contractor.CompanyCode ?? "—"
-            : $"{contractor.CompanyName}  (کد {contractor.CompanyCode ?? "—"})";
+        _stampName = designerKind == StampKind.Inspector ? "مهر بازرس" : "مهر شرکت";
+        int usable = choices.Count(c => c.Licensed);
+        if (usable == 0 && choices.Count > 0)
+            // همه‌ی مهرها خاکستری‌اند: کادر خالی شکسته به نظر می‌رسید؛ گزینه‌ی روشن «بدون مهر».
+            ChoiceBox.Items.Add(new ComboBoxItem { Content = "بدون مهر — مهر را پس از ثبت می‌زنید", Tag = null });
+        foreach (var choice in choices)
+            ChoiceBox.Items.Add(new ComboBoxItem
+            {
+                // مهر بارگذاری‌شده‌ای که هنوز در لایسنس نیست دیده می‌شود ولی انتخاب نمی‌شود،
+                // تا کاربر بداند کجاست و چه باید بکند (۱۴۰۵/۰۸/۱۸).
+                Content = choice.Licensed
+                    ? choice.Label
+                    : choice.Label + "  (در لایسنس شما نیست — با درخواست تمدید اضافه می‌شود)",
+                Tag = choice,
+                IsEnabled = choice.Licensed
+            });
+        if (usable > 1 || choices.Count > usable)
+        {
+            ChoiceCaption.Text = designerKind == StampKind.Inspector ? "بازرس این نقشه" : "شرکت این نقشه";
+            ChoiceCaption.Visibility = Visibility.Visible;
+            ChoiceBox.Visibility = Visibility.Visible;
+        }
+        if (usable > 0)
+            ChoiceBox.SelectedIndex = choices.ToList().FindIndex(c => c.Licensed);   // ShowChoice را صدا می‌زند
+        else
+        {
+            ShowChoice(null);
+            if (ChoiceBox.Items.Count > 0) ChoiceBox.SelectedIndex = 0;   // «بدون مهر»
+        }
 
-        CompanyStampImage.Source = Thumbnail(contractor.Stamp);
+        if (notes.Count > 0)
+        {
+            NotesText.Text = "• " + string.Join("\n• ", notes);
+            NotesText.Visibility = Visibility.Visible;
+        }
+
+        if (usable == 0)
+            FreezeNote.Text =
+                "پس از ثبت، شماره‌ی نقشه، آدرس ملک، موقعیت و کروکی به هیچ وجه قابل تغییر نیستند. اگر یکی " +
+                "اشتباه باشد، تنها راه، ثبت دوباره به‌عنوان نقشه‌ی تازه است — یعنی یک توکن دیگر. مهرها " +
+                "را پس از ثبت با «مشخصات ‹ زدن مهر…» می‌زنید؛ مهری که زده شد دیگر عوض نمی‌شود.";
+        else if (designerKind == StampKind.Inspector)
+        {
+            // بازرسی که خودش طراحی می‌کند: ثبت با مهر بازرس؛ مهر شرکت مجری را
+            // شرکت بعداً با لایسنس خودش می‌زند.
+            CompanyStampCaption.Text = "مهر بازرس";
+            FreezeNote.Text =
+                "پس از ثبت، شماره‌ی نقشه، آدرس ملک، موقعیت، کروکی و مهر بازرس (با نام و کدش) به هیچ وجه " +
+                "قابل تغییر نیستند. اگر یکی اشتباه باشد، تنها راه، ثبت دوباره به‌عنوان نقشه‌ی تازه است — " +
+                "یعنی یک توکن دیگر. مهر شرکت مجری و اتحادیه را هر کدام پس از ثبت با لایسنس خودشان می‌زنند.";
+        }
 
         // کروکی و موقعیت هم زیر مُهر ثبت می‌روند؛ مهر اتحادیه و بازرس را هر کدام
         // جدا و با لایسنس خودشان پس از ثبت می‌زنند.
         SketchImage.Source = Thumbnail(meta.SiteSketch);
         if (meta.SiteSketch.IsEmpty) SketchCaption.Text = "کروکی — ندارد";
         LocationText.Text = meta.Location.HasValue ? meta.Location.Format() : "—";
+    }
+
+    private void OnChoiceChanged(object sender, SelectionChangedEventArgs e) =>
+        ShowChoice((ChoiceBox.SelectedItem as ComboBoxItem)?.Tag as DesignerChoice);
+
+    /// <summary>
+    /// مهر برگزیده و مشخصاتی که همراهش روی برگه می‌آید: شرکتِ دفترچه با نام و کد خودش،
+    /// بازرس با نام و کد خودش.
+    /// </summary>
+    private void ShowChoice(DesignerChoice? choice)
+    {
+        if (choice is { Licensed: false }) choice = null;   // خاکستری‌ها انتخاب نمی‌شوند
+        Choice = choice;
+        var company = choice?.Company ?? _contractor;
+        CompanyText.Text = string.IsNullOrWhiteSpace(company.CompanyName)
+            ? company.CompanyCode ?? "—"
+            : $"{company.CompanyName}  (کد {company.CompanyCode ?? "—"})";
+
+        CompanyStampImage.Source = choice is null ? null : Thumbnail(choice.Image);
+        CompanyStampCaption.Text = choice is null
+            ? _stampName + " — بدون مهر"
+            : choice.Kind == StampKind.Inspector && choice.InspectorName is { } name
+                ? $"{_stampName} — {name}"
+                : _stampName;
     }
 
     private void OnConfirmChanged(object sender, TextChangedEventArgs e)

@@ -43,6 +43,12 @@ public partial class ProjectDialog : Window
 
     /// <summary>مهر بازرس زده شده؟ آن‌وقت نام و کد بازرس هم زیر مُهرند.</summary>
     private readonly bool _inspectorStamped;
+    private readonly bool _inspectorRole;
+    private readonly bool _approvalOnly;
+
+    /// <summary>نسخه‌ی کاری چهار نوبت بازرسی؛ فقط با «تأیید» روی سند می‌نشیند.</summary>
+    private readonly List<InspectionRound> _rounds;
+    private readonly List<RoundEditor> _roundEditors = [];
 
     /// <param name="totalDemandM3H">
     /// مجموع ظرفیت مصرف‌کننده‌ها، از خود نقشه. برای نمایش زنده‌ی نوع کنتور لازم
@@ -53,10 +59,24 @@ public partial class ProjectDialog : Window
     /// اگر سند فقط‌خواندنی است، دلیلش. دیالوگ باز می‌شود تا مشخصات دیده شوند،
     /// ولی «تأیید» غیرفعال است.
     /// </param>
-    public ProjectDialog(ProjectMetadata meta, double totalDemandM3H = 0, string? readOnlyReason = null)
+    /// <param name="inspectorRole">
+    /// آیا لایسنس نقش «بازرس» دارد؟ مشخصات بازرس (نام و کد) و مشخصات تأییدکننده (تاریخ،
+    /// نام، مهر و امضا) فقط برای بازرس نوشتنی است؛ شرکت و اتحادیه آن را پر نمی‌کنند
+    /// (کارفرما، ۱۴۰۵/۰۸/۱۶ و ۱۴۰۵/۰۸/۱۸). شماره‌ی نقشه و شماره‌ی فیش برای همه باز است.
+    /// </param>
+    /// <param name="approvalOnly">
+    /// بازرسی که نقشه‌ی شرکت دیگری را گرفته: نقشه برایش فقط‌خواندنی است، ولی مشخصات
+    /// تأییدکننده (تاریخ، نام، مهر و امضا) کار خود اوست و فقط همان‌ها را می‌نویسد. بی‌این،
+    /// چون آن فیلدها فقط برای بازرس باز است، روی نقشه‌های شرکت‌ها هیچ‌کس نمی‌توانست
+    /// پرشان کند. این فیلدها زیر مُهر ثبت نیستند، پس نقشه را «دستکاری‌شده» نمی‌کنند.
+    /// </param>
+    public ProjectDialog(ProjectMetadata meta, double totalDemandM3H = 0, string? readOnlyReason = null,
+                         bool inspectorRole = true, bool approvalOnly = false)
     {
         InitializeComponent();
         _meta = meta;
+        _inspectorRole = inspectorRole;
+        _approvalOnly = approvalOnly && inspectorRole;
         _totalDemandM3H = totalDemandM3H;
         _frozen = meta.Registration is not null;
         _numberLocked = _frozen || meta.DrawingNumberLocked;
@@ -95,7 +115,14 @@ public partial class ProjectDialog : Window
         InspectorStampNote.Text = meta.Registration?.EndorsementOf(Domain.Licensing.StampKind.Inspector) is { } e
             ? $"مهر بازرس زده شده است ({e.CustomerName}، {Licensing.LicenseService.Jalali(e.AtUtc)}). " +
               "نام و کد بازرس همراه آن مُهر شده‌اند و قابل تغییر نیستند."
-            : "مهر بازرس پس از ثبت نقشه با «مشخصات ‹ زدن مهر…» زده می‌شود — فقط با لایسنسی که نقش «بازرس» دارد.";
+            : inspectorRole
+                ? "مهر بازرس هنگام ثبت (اگر خودتان طراحید) یا پس از ثبت با «مشخصات ‹ زدن مهر…» زده می‌شود."
+                : "مشخصات تأییدکننده و بازرس (تاریخ، نام، کد، مهر و امضا) را فقط بازرس با لایسنس " +
+                  "خودش وارد می‌کند (نقش «بازرس»). شرکت و اتحادیه فقط شماره‌ی نقشه و فیش را می‌نویسند.";
+
+        // صفحه‌ی دوم برگه — چهار نوبت شرح اشکالات / تأییدیه.
+        _rounds = meta.Inspections.Select(r => r.Copy()).ToList();
+        BuildInspectionRounds();
 
         // فیلدهای ۶/۲۰، ۷ و تصویر پلان
         RefreshImageSlots();
@@ -145,6 +172,22 @@ public partial class ProjectDialog : Window
             "شماره‌ی نقشه قفل است و به هیچ وجه تغییر نمی‌کند. برای شماره‌ی دیگر، نقشه‌ی تازه بسازید.");
         Freeze(InspectorBox, _inspectorStamped, "نام بازرس همراه مهرش مُهر شده است.");
         Freeze(InspectorCodeBox, _inspectorStamped, "کد بازرس همراه مهرش مُهر شده است.");
+        if (!_inspectorRole)
+        {
+            const string why = "فقط لایسنسی که نقش «بازرس» دارد مشخصات بازرس و تأییدکننده را وارد می‌کند.";
+            foreach (var box in new[] { InspectorBox, InspectorCodeBox, ApprovalDateBox, ApproverBox })
+            {
+                box.IsEnabled = false;
+                ToolTipService.SetShowOnDisabled(box, true);
+                box.ToolTip = why;
+            }
+            foreach (var label in new[] { InspectorLabel, InspectorCodeLabel, ApprovalDateLabel, ApproverLabel })
+                label.Opacity = 0.5;
+            ApprovalImages.IsEnabled = false;
+            ApprovalImages.Opacity = 0.5;
+            InspectionPanel.IsEnabled = false;
+            InspectionPanel.Opacity = 0.5;
+        }
 
         // موقعیت و کروکی: پس از اولین انتخاب و تأیید، کروکی تازه = نقشه‌ی تازه.
         if (_locationLocked)
@@ -157,9 +200,12 @@ public partial class ProjectDialog : Window
             LocationLockNote.Visibility = Visibility.Visible;
         }
 
-        OkButton.IsEnabled = readOnlyReason is null;
+        OkButton.IsEnabled = readOnlyReason is null || _approvalOnly;
+        if (_approvalOnly) ShowApprovalOnly();
 
-        string? text = readOnlyReason
+        string? text = _approvalOnly
+            ? readOnlyReason + "\nمشخصات تأییدکننده (تاریخ، نام، مهر و امضا) و «شرح اشکالات و تأییدیه» را می‌نویسید."
+            : readOnlyReason
             ?? (_meta.Registration is { } reg
                 ? $"این نقشه در {Licensing.LicenseService.Jalali(reg.RegisteredAtUtc)} ثبت شده است. " +
                   "شماره‌ی نقشه، آدرس ملک، موقعیت، کروکی و مهرهای مجری قابل تغییر نیستند."
@@ -170,7 +216,7 @@ public partial class ProjectDialog : Window
         LockBanner.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         if (text is null) return;
 
-        var color = readOnlyReason is null
+        var color = readOnlyReason is null || _approvalOnly
             ? System.Windows.Media.Color.FromRgb(0x2E, 0x74, 0xB5)
             : System.Windows.Media.Color.FromRgb(0xB0, 0x3A, 0x2E);
         LockBannerText.Text = text;
@@ -178,6 +224,23 @@ public partial class ProjectDialog : Window
         LockBanner.BorderBrush = new System.Windows.Media.SolidColorBrush(color);
         LockBanner.Background = new System.Windows.Media.SolidColorBrush(
             System.Windows.Media.Color.FromArgb(0x14, color.R, color.G, color.B));
+    }
+
+    /// <summary>
+    /// نقشه‌ی دریافتیِ بازرس: همه‌چیز قفل جز مشخصات تأییدکننده؛ زبانه‌ی «تأیید و بازرسی» باز.
+    /// </summary>
+    private void ShowApprovalOnly()
+    {
+        foreach (TabItem tab in Tabs.Items)
+        {
+            bool approval = ReferenceEquals(tab.Content, ApprovalDateBox.Parent);
+            bool inspection = ReferenceEquals(tab, InspectionTab);
+            if (tab.Content is UIElement content && !approval && !inspection) content.IsEnabled = false;
+            if (approval) Tabs.SelectedItem = tab;
+        }
+        const string why = "این نقشه مال شرکت دیگری است؛ فقط مشخصات تأییدکننده را می‌نویسید.";
+        foreach (var box in new[] { DrawingNoBox, ReceiptBox, InspectorBox, InspectorCodeBox })
+            Freeze(box, true, why);
     }
 
     private static void Freeze(TextBox box, bool frozen, string reason)
@@ -423,6 +486,19 @@ public partial class ProjectDialog : Window
 
     private void OnOk(object sender, RoutedEventArgs e)
     {
+        if (_inspectorRole && !ValidateRounds()) return;
+
+        if (_approvalOnly)
+        {
+            // نقشه‌ی دریافتی: هیچ چیز دیگری نوشته نمی‌شود — نه شماره و قفل‌ها، نه تصویرها.
+            _meta.Inspections = ReadRounds();
+            _meta.ApprovalDate = Trimmed(ApprovalDateBox.Text);
+            _meta.ApproverName = Trimmed(ApproverBox.Text);
+            _meta.ApproverStamp = _approverStamp;
+            DialogResult = true;
+            return;
+        }
+
         // پرسش قفل پیش از نوشتن هر چیزی: «نه» دیالوگ را باز نگه می‌دارد تا اصلاح شود.
         if (ConfirmLocks() is not { } locks) return;
 
@@ -441,9 +517,12 @@ public partial class ProjectDialog : Window
             if (locks.Number) _meta.DrawingNumberLocked = true;
         }
         _meta.BankReceiptNumber = Trimmed(ReceiptBox.Text);
-        _meta.ApprovalDate = Trimmed(ApprovalDateBox.Text);
-        _meta.ApproverName = Trimmed(ApproverBox.Text);
-        if (!_inspectorStamped)
+        if (_inspectorRole)
+        {
+            _meta.ApprovalDate = Trimmed(ApprovalDateBox.Text);
+            _meta.ApproverName = Trimmed(ApproverBox.Text);
+        }
+        if (!_inspectorStamped && _inspectorRole)
         {
             _meta.InspectorName = Trimmed(InspectorBox.Text);
             _meta.InspectorCode = Trimmed(InspectorCodeBox.Text);
@@ -470,10 +549,162 @@ public partial class ProjectDialog : Window
         // تصویرها تازه اینجا روی سند می‌نشینند.
         _meta.OwnerSignature = _ownerSignature;
         _meta.PlanImage = _planImage;
-        _meta.ApproverStamp = _approverStamp;
+        if (_inspectorRole)
+        {
+            _meta.ApproverStamp = _approverStamp;
+            _meta.Inspections = ReadRounds();
+        }
 
         DialogResult = true;
     }
+
+    // ==================== شرح اشکالات و تأییدیه ====================
+
+    private sealed record RoundEditor(RadioButton None, RadioButton Approved, RadioButton HasDefects,
+                                      TextBox Defects, TextBox Name, TextBox Number, TextBox Date);
+
+    private static readonly string[] RoundNames = ["نوبت اول", "نوبت دوم", "نوبت سوم", "نوبت چهارم"];
+
+    /// <summary>
+    /// چهار نوبت بازرسی — هر کدام: نتیجه (انجام نشده / تأیید / اشکال دارد)، فهرست
+    /// اشکالات (هر کدام یک سطر)، نام بازرس، شماره‌ی کارمندی و تاریخ.
+    /// </summary>
+    /// <remarks>
+    /// روی برگه، نوبتِ تکمیل‌شده مهر بازرس را در خانه‌ی «مهر و امضاء» خودش می‌گیرد و
+    /// متن اشکالات یا «تأیید می‌باشد» جلویش چاپ می‌شود. فقط نقش «بازرس» این‌ها را
+    /// می‌نویسد (کارفرما، ۱۴۰۵/۰۸/۲۵). ردیف‌ها در کد ساخته می‌شوند تا تعداد نوبت‌ها
+    /// فقط یک مرجع داشته باشد (<see cref="InspectionRound.Count"/>).
+    /// </remarks>
+    private void BuildInspectionRounds()
+    {
+        InspectionPanel.Children.Clear();
+        _roundEditors.Clear();
+
+        InspectionNote.Text = !_inspectorRole
+            ? "شرح اشکالات و تأییدیه را فقط بازرس با لایسنس خودش (نقش «بازرس») می‌نویسد."
+            : _meta.InspectorStamp.IsEmpty
+                ? "هر نوبتی که تکمیل شود، روی صفحه‌ی دوم برگه چاپ می‌شود. مهر بازرس هنوز روی این " +
+                  "نقشه زده نشده؛ تا زده نشود، خانه‌ی مهر نوبت‌ها خالی چاپ می‌شود."
+                : "هر نوبتی که تکمیل شود، با مهر بازرس روی صفحه‌ی دوم برگه چاپ می‌شود.";
+
+        for (int i = 0; i < _rounds.Count; i++)
+        {
+            var round = _rounds[i];
+            string group = $"InspectionRound{i}";
+            var none = new RadioButton { Content = "انجام نشده", GroupName = group, Margin = new Thickness(0, 0, 16, 0) };
+            var approved = new RadioButton { Content = "تأیید", GroupName = group, Margin = new Thickness(0, 0, 16, 0) };
+            var hasDefects = new RadioButton { Content = "اشکال دارد", GroupName = group };
+            none.IsChecked = round.Outcome == InspectionOutcome.None;
+            approved.IsChecked = round.Outcome == InspectionOutcome.Approved;
+            hasDefects.IsChecked = round.Outcome == InspectionOutcome.Defects;
+
+            var defects = new TextBox
+            {
+                AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap,
+                Height = 74,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalContentAlignment = VerticalAlignment.Top,
+                Text = string.Join(Environment.NewLine, round.Defects)
+            };
+            var name = new TextBox { Text = round.InspectorName ?? "" };
+            var number = new TextBox { Text = round.EmployeeNumber ?? "" };
+            var date = new TextBox { Text = round.Date ?? "" };
+            var editor = new RoundEditor(none, approved, hasDefects, defects, name, number, date);
+            _roundEditors.Add(editor);
+
+            var defectsLabel = new TextBlock { Text = "اشکالات — هر اشکال در یک سطر:", Margin = new Thickness(0, 6, 0, 2) };
+            void Sync(bool prefill)
+            {
+                bool done = none.IsChecked != true;
+                defects.IsEnabled = defectsLabel.IsEnabled = hasDefects.IsChecked == true;
+                defectsLabel.Opacity = defects.IsEnabled ? 1 : 0.5;
+                name.IsEnabled = number.IsEnabled = date.IsEnabled = done;
+                if (prefill && done) Prefill(editor);
+            }
+            none.Checked += (_, _) => Sync(false);
+            approved.Checked += (_, _) => Sync(true);
+            hasDefects.Checked += (_, _) => Sync(true);
+            Sync(false);
+
+            var choices = new StackPanel { Orientation = Orientation.Horizontal };
+            choices.Children.Add(none);
+            choices.Children.Add(approved);
+            choices.Children.Add(hasDefects);
+
+            var fields = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+            fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            fields.ColumnDefinitions.Add(new ColumnDefinition());
+            string[] labels = ["نام بازرس", "شماره کارمندی", "تاریخ"];
+            TextBox[] boxes = [name, number, date];
+            for (int row = 0; row < labels.Length; row++)
+            {
+                fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var label = new TextBlock { Text = labels[row], VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetRow(label, row);
+                Grid.SetRow(boxes[row], row);
+                Grid.SetColumn(boxes[row], 1);
+                fields.Children.Add(label);
+                fields.Children.Add(boxes[row]);
+            }
+
+            var body = new StackPanel { Margin = new Thickness(6) };
+            body.Children.Add(choices);
+            body.Children.Add(defectsLabel);
+            body.Children.Add(defects);
+            body.Children.Add(fields);
+            InspectionPanel.Children.Add(new GroupBox
+            {
+                Header = RoundNames[i],
+                Content = body,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+        }
+    }
+
+    /// <summary>نوبت تازه‌تکمیل‌شده: نام و کد بازرس نقشه و تاریخ امروز، اگر خالی‌اند.</summary>
+    private void Prefill(RoundEditor e)
+    {
+        if (string.IsNullOrWhiteSpace(e.Name.Text)) e.Name.Text = InspectorBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(e.Number.Text)) e.Number.Text = InspectorCodeBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(e.Date.Text)) e.Date.Text = Licensing.LicenseService.Jalali(DateTime.UtcNow);
+    }
+
+    private static InspectionOutcome OutcomeOf(RoundEditor e) =>
+        e.Approved.IsChecked == true ? InspectionOutcome.Approved
+        : e.HasDefects.IsChecked == true ? InspectionOutcome.Defects
+        : InspectionOutcome.None;
+
+    private static List<string> DefectLines(RoundEditor e) =>
+        e.Defects.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+
+    /// <summary>«اشکال دارد» بی‌هیچ اشکالی، روی برگه‌ای که مهر می‌خورد بی‌معناست.</summary>
+    private bool ValidateRounds()
+    {
+        for (int i = 0; i < _roundEditors.Count; i++)
+        {
+            var e = _roundEditors[i];
+            if (OutcomeOf(e) != InspectionOutcome.Defects || DefectLines(e).Count > 0) continue;
+
+            Tabs.SelectedItem = InspectionTab;
+            e.Defects.Focus();
+            Msg.Show($"در «{RoundNames[i]}» گزینه‌ی «اشکال دارد» انتخاب شده ولی اشکالی نوشته نشده است.\n" +
+                     "اشکالات را بنویسید (هر اشکال در یک سطر) یا نتیجه را عوض کنید.",
+                     "شرح اشکالات", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        return true;
+    }
+
+    private List<InspectionRound> ReadRounds() =>
+        _roundEditors.Select(e => new InspectionRound
+        {
+            Outcome = OutcomeOf(e),
+            Defects = DefectLines(e),
+            InspectorName = Trimmed(e.Name.Text),
+            EmployeeNumber = Trimmed(e.Number.Text),
+            Date = Trimmed(e.Date.Text)
+        }).ToList();
 
     private static string? Trimmed(string s) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Trim();

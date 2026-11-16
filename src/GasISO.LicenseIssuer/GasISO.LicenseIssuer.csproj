@@ -8,6 +8,10 @@
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>gasiso-issuer</AssemblyName>
     <RootNamespace>GasISO.LicenseIssuer</RootNamespace>
+    <Product>GasISO</Product>
+    <Company>GasISO</Company>
+    <AssemblyTitle>GasISO License Issuer (command line)</AssemblyTitle>
+    <Version>2.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\GasISO.Domain\GasISO.Domain.csproj" />

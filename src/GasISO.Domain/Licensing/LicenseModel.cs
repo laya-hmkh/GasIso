@@ -167,8 +167,14 @@ public sealed class License
 
     public bool HasRole(StampKind kind) => HasRole(StampRoles.RoleOf(kind));
 
-    /// <summary>کشیدن، ویرایش و ثبت نقشه — فقط نقش شرکت.</summary>
-    public bool CanDraw => HasRole(LicenseRole.Company);
+    /// <summary>کشیدن، ویرایش و ثبت نقشه — نقش شرکت یا بازرس (طراح). اتحادیه فقط مهر می‌زند.</summary>
+    public bool CanDraw => HasRole(LicenseRole.Company) || HasRole(LicenseRole.Inspector);
+
+    /// <summary>
+    /// مهری که هنگام ثبت زده می‌شود: مهر شرکت اگر نقشش هست، وگرنه مهر بازرس
+    /// (بازرسی که خودش طراحی می‌کند). شرکت مجری بعداً مهر خودش را با «زدن مهر» می‌افزاید.
+    /// </summary>
+    public StampKind DesignerKind => HasRole(LicenseRole.Company) ? StampKind.Company : StampKind.Inspector;
 
     /// <summary>
     /// آیا این مهر از این نوع در لایسنس ثبت شده <b>و</b> دارنده نقشش را دارد؟

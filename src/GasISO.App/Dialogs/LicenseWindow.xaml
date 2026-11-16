@@ -39,7 +39,7 @@
         <ProgressBar x:Name="QuotaBar" Height="8" Margin="0,4,0,0" Maximum="1" />
       </StackPanel>
       <TextBlock Grid.Row="3" Text="نقش‌ها" Foreground="#555" Margin="0,3" />
-      <TextBlock Grid.Row="3" Grid.Column="1" x:Name="RolesText" Margin="0,3" TextWrapping="Wrap" />
+      <WrapPanel Grid.Row="3" Grid.Column="1" x:Name="RolesPanel" Margin="0,3" />
       <TextBlock Grid.Row="4" Text="مهرهای ثبت‌شده" Foreground="#555" Margin="0,3" />
       <TextBlock Grid.Row="4" Grid.Column="1" x:Name="StampsText" Margin="0,3" TextWrapping="Wrap" />
     </Grid>
@@ -76,15 +76,17 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
-      <TextBlock Grid.Row="0" Text="نام (شرکت / اتحادیه / بازرس)" TextWrapping="Wrap"
+      <TextBlock Grid.Row="0" Text="نام دارنده‌ی لایسنس" TextWrapping="Wrap"
                  VerticalAlignment="Center" Margin="0,4" />
-      <TextBox Grid.Row="0" Grid.Column="1" x:Name="NameBox" Padding="4" Margin="0,4" />
-      <TextBlock Grid.Row="1" Text="کد شرکت" VerticalAlignment="Center" Margin="0,4" />
-      <TextBox Grid.Row="1" Grid.Column="1" x:Name="CodeBox" Padding="4" Margin="0,4" />
+      <TextBox Grid.Row="0" Grid.Column="1" x:Name="NameBox" Padding="4" Margin="0,4"
+               ToolTip="یک نام: نام شرکت، نام اتحادیه، یا نام و نام خانوادگی بازرس — هر کس که این لایسنس را می‌خرد. روی برگه چاپ نمی‌شود." />
+      <TextBlock Grid.Row="1" Text="کد شناسایی (اختیاری)" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4" />
+      <TextBox Grid.Row="1" Grid.Column="1" x:Name="CodeBox" Padding="4" Margin="0,4"
+               ToolTip="اختیاری — فقط برای شناختن مشتری در سابقه‌ی صدور. شرکت: کد شرکت؛ اتحادیه و بازرس می‌توانند خالی بگذارند. کد بازرس که روی برگه چاپ می‌شود در «مهرهای من» نوشته می‌شود." />
       <TextBlock Grid.Row="2" Text="نقش‌های درخواستی" VerticalAlignment="Center" Margin="0,4" />
       <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,4">
-        <Button DockPanel.Dock="Left" Content="مهرهای من…" Padding="10,3" Click="OnMyStamps"
-                ToolTip="بارگذاری مهر بازرس و اتحادیه‌ی این رایانه" />
+        <Button DockPanel.Dock="Left" Content="مهرهای من…" Padding="10,3" Margin="0,0,16,0" Click="OnMyStamps"
+                ToolTip="بارگذاری مهر بازرس و اتحادیه‌ی این رایانه؛ مهر شرکت در «مشخصات مجری»" />
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <CheckBox x:Name="RoleInspector" Content="بازرس" Margin="0,0,14,0" Checked="OnRolesChanged" Unchecked="OnRolesChanged" />
           <CheckBox x:Name="RoleUnion" Content="اتحادیه" Margin="0,0,14,0" Checked="OnRolesChanged" Unchecked="OnRolesChanged" />
