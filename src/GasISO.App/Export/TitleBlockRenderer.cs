@@ -544,8 +544,8 @@ public sealed class TitleBlockRenderer(PersianText text)
     /// </summary>
     /// <remarks>
     /// به خواست کارفرما (۱۴۰۵/۰۸/۲۵) «ترسیم نقشه از» برداشته شد و با «شماره پرونده» —
-    /// که «شماره نقشه» شد — یک خانه شد: شماره، کد QR آن و نام دارنده‌ی لایسنسی که
-    /// نقشه را طراحی و ثبت کرده.
+    /// که «شماره نقشه» شد — یک خانه شد: شماره و نام دارنده‌ی لایسنسی که نقشه را
+    /// طراحی و ثبت کرده. QR فقط در ستون میانه است.
     /// </remarks>
     private void DrawSignatures(SKCanvas canvas, SKRect r, DrawingSummary s, ProjectMetadata m)
     {
@@ -582,35 +582,28 @@ public sealed class TitleBlockRenderer(PersianText text)
     }
 
     /// <summary>
-    /// خانه‌ی «شماره نقشه»: برچسب و شماره در راست، کد QR در چپ، نام طراح در پایین.
+    /// خانه‌ی «شماره نقشه»: برچسب، خود شماره و نام طراح — بی‌کد QR.
     /// </summary>
     /// <remarks>
-    /// محتوای QR همان <see cref="ProjectMetadata.DrawingCodePayload"/> است که ستون
-    /// میانه‌ی برگه هم چاپ می‌کند — یک منبع. طراح نام مشتری لایسنسی است که نقشه را
-    /// ثبت کرده (<c>Registration.CustomerName</c>)؛ نقشه‌ی ثبت‌نشده طراحی ندارد.
+    /// QR شماره‌ی نقشه فقط یک جا چاپ می‌شود: ستون میانه‌ی برگه، زیر «اجرا بصورت …»
+    /// و شماره‌ی درشت (کارفرما، ۱۴۰۵/۰۸/۲۶: «QR شماره نقشه دوبار تکرار شده»). طراح
+    /// نام مشتری لایسنسی است که نقشه را ثبت کرده (<c>Registration.CustomerName</c>)؛
+    /// نقشه‌ی ثبت‌نشده طراحی ندارد.
     /// </remarks>
     private void DrawDrawingNumber(SKCanvas canvas, SKRect row, ProjectMetadata m)
     {
         float right = row.Right - Pad;
         string? number = m.DrawingCodePayload();
 
-        float qrRight = row.Left + 2f;
-        if (number is not null)
-        {
-            float side = Math.Min(row.Height - 6f, row.Width * 0.46f);
-            var qr = new SKRect(row.Left + 3f, row.MidY - side / 2f, row.Left + 3f + side, row.MidY + side / 2f);
-            if (QrBox.Draw(canvas, qr, number) is not null) qrRight = qr.Right + 3f;
-        }
-
-        float textWidth = right - qrRight - 2f;
+        float textWidth = row.Width - Pad * 2;
         text.Draw(canvas, "شماره نقشه :", right, row.Top + 10f, _label);
         if (number is not null)
         {
             // شماره هرگز با «…» کوتاه نمی‌شود؛ قلم کوچک می‌شود تا کامل جا شود.
-            using var big = new SKPaint { Color = Ink, TextSize = 9f, IsAntialias = true, FakeBoldText = true };
+            using var big = new SKPaint { Color = Ink, TextSize = 13f, IsAntialias = true, FakeBoldText = true };
             float measured = text.Measure(number, big);
             if (measured > textWidth && measured > 0) big.TextSize *= textWidth / measured * 0.98f;
-            text.Draw(canvas, number, right, row.Top + row.Height * 0.52f, big);
+            text.Draw(canvas, number, row.MidX, row.Top + row.Height * 0.55f, big, TextAnchor.Center);
         }
 
         if (m.Registration?.CustomerName is { Length: > 0 } designer)
