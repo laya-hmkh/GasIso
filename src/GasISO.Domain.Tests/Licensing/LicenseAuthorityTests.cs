@@ -205,7 +205,8 @@ public class LicenseAuthorityTests
         Assert.False(authority.IsNumberRegistered(null));
     }
 
-    /// <summary>شماره و آدرس لازم‌اند؛ نبودِ مهر جلوی ثبت را نمی‌گیرد (۱۴۰۵/۰۸/۱۵).</summary>
+    // Replaced this: /// <summary>شماره و آدرس لازم‌اند؛ نبودِ مهر جلوی ثبت را نمی‌گیرد (۱۴۰۵/۰۸/۱۵).</summary>
+    /// <summary>آدرس لازم است و شماره اختیاری؛ نبودِ مهر جلوی ثبت را نمی‌گیرد.</summary>
     [Fact]
     public void RegistrationRequires_NumberAndAddress_ButNotAStamp()
     {
@@ -216,15 +217,34 @@ public class LicenseAuthorityTests
         var ex = Assert.Throws<LicenseException>(() =>
             authority.Register(new RegistrationRequest(null, " ", null, null, null, net), T0.AddHours(1)));
 
-        Assert.Contains("شماره‌ی نقشه", ex.Message);
+        // Replaced this: Assert.Contains("شماره‌ی نقشه", ex.Message);
+        Assert.DoesNotContain("شماره‌ی نقشه", ex.Message);
         Assert.Contains("آدرس ملک", ex.Message);
         Assert.DoesNotContain("مهر", ex.Message);
         Assert.Equal(50, authority.Status.Remaining);
 
-        var reg = authority.Register(new RegistrationRequest("N-1", "آدرس", null, null, null, net), T0.AddHours(1));
+        // Replaced this: var reg = authority.Register(new RegistrationRequest("N-1", "آدرس", null, null, null, net), T0.AddHours(1));
+        var reg = authority.Register(new RegistrationRequest(null, "آدرس", null, null, null, net), T0.AddHours(1));
         Assert.True(reg.RegisteredUnstamped);
         Assert.Empty(reg.Endorsements);
         Assert.Equal(49, authority.Status.Remaining);
+    }
+
+    // Added: two drawings without a number must both register.
+    [Fact]
+    public void TwoDrawingsWithoutANumber_BothRegister()
+    {
+        using var f = new LicenseFixture();
+        var authority = f.Installed();
+        var net = LicenseFixture.Network();
+        var request = new RegistrationRequest(null, "آدرس", null, null, null, net);
+
+        var first = authority.Register(request, T0.AddHours(1));
+        authority.Register(request, T0.AddHours(2));
+
+        Assert.Equal(48, authority.Status.Remaining);
+        var identity = new DrawingIdentity(null, first.OwnerAddress, null, null, null, null, null);
+        Assert.Equal(DrawingLicenseState.Registered, authority.Classify(first, f.CustomerId, identity));
     }
 
     /// <summary>

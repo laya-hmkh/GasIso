@@ -117,6 +117,8 @@ public sealed class UsageLedger
         _entries.Any(e => e.RegistrationId == registrationId);
 
     public bool ContainsNumber(string drawingNumber) =>
+        // Line 121 is being added to avoid the exception when drawingNumber is null or whitespace
+        !string.IsNullOrWhiteSpace(drawingNumber) &&
         _entries.Any(e => string.Equals(e.DrawingNumber, drawingNumber, StringComparison.Ordinal));
 
     private static string MacOf(byte[] key, LedgerEntry e)

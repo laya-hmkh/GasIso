@@ -334,7 +334,8 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
         // سند دارند که چاپ می‌شود. اگر کسی آن نسخه را در ویرایشگر متن عوض کند،
         // گواهی سالم می‌ماند ولی برگه چیز دیگری نشان می‌دهد — پس باید یکی باشند.
         bool same =
-            string.Equals(current.DrawingNumber?.Trim(), registration.DrawingNumber, StringComparison.Ordinal) &&
+            // Replaced this: string.Equals(current.DrawingNumber?.Trim(), registration.DrawingNumber, StringComparison.Ordinal) &&
+            string.Equals(current.DrawingNumber?.Trim() ?? "", registration.DrawingNumber, StringComparison.Ordinal) &&
             string.Equals(current.OwnerAddress?.Trim(), registration.OwnerAddress, StringComparison.Ordinal) &&
             current.Location?.Latitude == registration.Latitude &&
             current.Location?.Longitude == registration.Longitude &&
@@ -413,7 +414,8 @@ public sealed class OfflineLicenseAuthority : ILicenseAuthority
 
         var key = StateKey(license.CustomerId);
         var ledger = UsageLedger.Load(_store.ReadLedger(license.CustomerId), key);
-        string number = request.DrawingNumber!.Trim();
+        // Replaced this: string number = request.DrawingNumber!.Trim();
+        string number = request.DrawingNumber?.Trim() ?? "";
 
         // شماره‌ی نظام مهندسی مال یک پروژه است. ثبت دوباره‌اش یعنی همان پروژه
         // دو توکن خورده یا یک شماره برای دو ساختمان به کار رفته — هر دو خطاست.

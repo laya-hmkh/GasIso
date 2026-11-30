@@ -49,7 +49,15 @@ public partial class RegisterDialog : Window
             $"این نقشه برای اولین بار خروجی می‌گیرد و باید ثبت شود. یک توکن از " +
             $"لایسنس مصرف می‌شود ({remaining} از {quota} باقی‌مانده).";
 
-        NumberText.Text = _number;
+        // Replaced this: NumberText.Text = _number;
+        NumberText.Text = _number.Length > 0 ? _number : "بدون شماره";
+        if (_number.Length == 0)
+        {
+            ConfirmCaption.Visibility = Visibility.Collapsed;
+            ConfirmBox.Visibility = Visibility.Collapsed;
+            MatchNote.Visibility = Visibility.Collapsed;
+            RegisterButton.IsEnabled = true;
+        }
         AddressText.Text = meta.OwnerAddress?.Trim() ?? "—";
         _stampName = designerKind == StampKind.Inspector ? "مهر بازرس" : "مهر شرکت";
         int usable = choices.Count(c => c.Licensed);
@@ -136,7 +144,8 @@ public partial class RegisterDialog : Window
 
     private void OnConfirmChanged(object sender, TextChangedEventArgs e)
     {
-        bool match = Normalize(ConfirmBox.Text) == Normalize(_number) && _number.Length > 0;
+        // Replaced this: bool match = Normalize(ConfirmBox.Text) == Normalize(_number) && _number.Length > 0;
+        bool match = _number.Length == 0 || Normalize(ConfirmBox.Text) == Normalize(_number);
         RegisterButton.IsEnabled = match;
 
         MatchNote.Text = ConfirmBox.Text.Length == 0

@@ -207,8 +207,9 @@ public static class LicensePolicy
         if (!license.CanDraw)
             problems.Add(NoDrawRole(license));
 
-        if (string.IsNullOrWhiteSpace(drawingNumber))
-            problems.Add("شماره‌ی نقشه (از نظام مهندسی) وارد نشده است.");
+        //DELETE:
+        // if (string.IsNullOrWhiteSpace(drawingNumber))
+        //     problems.Add("شماره‌ی نقشه (از نظام مهندسی) وارد نشده است.");
 
         if (string.IsNullOrWhiteSpace(ownerAddress))
             problems.Add("آدرس ملک وارد نشده است.");

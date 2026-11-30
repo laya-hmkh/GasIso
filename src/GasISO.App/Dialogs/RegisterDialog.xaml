@@ -78,7 +78,8 @@
                x:Name="FreezeNote"
                Text="پس از ثبت، شماره‌ی نقشه، آدرس ملک، موقعیت، کروکی و مهر شرکت به هیچ وجه قابل تغییر نیستند. اگر یکی اشتباه باشد، تنها راه، ثبت دوباره به‌عنوان نقشه‌ی تازه است — یعنی یک توکن دیگر. مهر اتحادیه و بازرس را هر کدام پس از ثبت با لایسنس خودشان می‌زنند." />
 
-    <TextBlock Text="برای تأیید، شماره‌ی نقشه را دوباره بنویسید:" Margin="0,8,0,4" />
+    <!-- Replaced this: <TextBlock Text="برای تأیید، شماره‌ی نقشه را دوباره بنویسید:" Margin="0,8,0,4" /> -->
+    <TextBlock x:Name="ConfirmCaption" Text="برای تأیید، شماره‌ی نقشه را دوباره بنویسید:" Margin="0,8,0,4" />
     <TextBox x:Name="ConfirmBox" Padding="6" FontSize="15" TextChanged="OnConfirmChanged"
              FlowDirection="LeftToRight" />
     <TextBlock x:Name="MatchNote" Margin="0,4,0,0" FontSize="11" Foreground="#888" />

@@ -1449,7 +1449,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         Msg.Show(
             "این نقشه هنوز آماده‌ی ثبت نیست:\n\n• " + string.Join("\n• ", problems) +
-            "\n\nشماره‌ی نقشه و آدرس ملک در «مشخصات ‹ مشخصات پروژه» وارد می‌شوند.",
+            // Replaced this: "\n\nشماره‌ی نقشه و آدرس ملک در «مشخصات ‹ مشخصات پروژه» وارد می‌شوند.",
+            "\n\nآدرس ملک در «مشخصات ‹ مشخصات پروژه» وارد می‌شود (شماره‌ی نقشه اختیاری است).",
             "ثبت نقشه", MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }
@@ -1493,7 +1494,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         // سند با گواهی هم‌شکل می‌شود (فاصله‌های اضافه‌ی شماره و آدرس برداشته
         // می‌شوند) تا سنجش هویت در باز کردن بعدی دقیقاً همان را ببیند.
         _metadata.Registration = registration;
-        _metadata.DrawingNumber = registration.DrawingNumber;
+        // Replaced this: _metadata.DrawingNumber = registration.DrawingNumber;
+        _metadata.DrawingNumber = string.IsNullOrEmpty(registration.DrawingNumber) ? null : registration.DrawingNumber;
         _metadata.OwnerAddress = registration.OwnerAddress;
         // شرکتِ برگزیده از دفترچه، مشخصات خودش را روی برگه می‌آورد (کسی که برای چند
         // شرکت نقشه می‌کشد)؛ وگرنه مشخصات مجری جاری.
